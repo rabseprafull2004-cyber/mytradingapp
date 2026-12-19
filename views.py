@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 import numpy as np
+import json
 import streamlit.components.v1 as components
 
 def render_charts_and_orders(broker, idx, spots):
@@ -19,13 +20,13 @@ def render_charts_and_orders(broker, idx, spots):
         # 2. Candles Data
         mult = {"1m": 1, "3m": 2, "5m": 3, "15m": 5}[st.session_state.tf]
         np.random.seed(42 + mult)
-        n = 40
+        n = 35
         closes = np.linspace(spots[idx] - (25 * mult), spots[idx], n) + np.cumsum(np.random.normal(0, 4 * mult, n))
         closes[-1] = spots[idx]
         opens = np.roll(closes, 1); opens[0] = closes[0] - 3
         highs = np.maximum(opens, closes) + np.abs(np.random.normal(2, 3 * mult, n))
         lows = np.minimum(opens, closes) - np.abs(np.random.normal(2, 3 * mult, n))
-        candle_js = [{"time": 1700000000 + i*60*mult, "open": round(float(o), 2), "high": round(float(h), 2), "low": round(float(l), 2), "close": round(float(c), 2)} for i, (o, h, l, c) in enumerate(zip(opens, highs, lows, closes))]
+        candles = [{"o": round(float(o), 2), "h": round(float(h), 2), "l": round(float(l), 2), "c": round(float(c), 2)} for o, h, l, c in zip(opens, highs, lows, closes)]
 
         ipos = [p for p in st.session_state.pos if p["index"] == idx]
         ap = ipos[-1] if ipos else None
@@ -33,56 +34,94 @@ def render_charts_and_orders(broker, idx, spots):
         sl_p = ap["sl"] if (ap and ap.get("sl") is not None) else "null"
         tgt_p = ap["tgt"] if (ap and ap.get("tgt") is not None) else "null"
 
-        # 3. True Broker Drag & Drop TradingView Chart (HTML5 Canvas)
+        # 3. 100% Reliable Offline/Online Broker Drag & Drop Chart
         html_chart = f"""
-        <div id="tvchart" style="width:100%; height:310px; border-radius:10px; overflow:hidden; position:relative;"></div>
-        <script src="https://unpkg.com"></script>
+        <canvas id="brkChart" width="380" height="300" style="width:100%; height:300px; background:#0b0e11; border-radius:10px; border:1px solid #2b3139; touch-action:none;"></canvas>
         <script>
-        const chart = LightweightCharts.createChart(document.getElementById('tvchart'), {{
-            layout: {{ background: {{ type: 'solid', color: '#0b0e11' }}, textColor: '#848e9c' }},
-            grid: {{ vertLines: {{ color: '#161a1e' }}, horzLines: {{ color: '#161a1e' }} }},
-            crosshair: {{ mode: 0 }},
-            rightPriceScale: {{ borderColor: '#2b3139' }},
-            timeScale: {{ borderColor: '#2b3139', timeVisible: true }}
-        }});
-        const series = chart.addCandlestickSeries({{
-            upColor: '#0ecb81', downColor: '#f6465d', borderVisible: false, wickUpColor: '#0ecb81', wickDownColor: '#f6465d'
-        }});
-        series.setData({candle_js});
-
+        const canvas = document.getElementById('brkChart');
+        const ctx = canvas.getContext('2d');
+        const candles = {json.dumps(candles)};
+        const spot = {spots[idx]};
         let entryVal = {entry_p}, slVal = {sl_p}, tgtVal = {tgt_p};
-        let slLine = null, tgtLine = null, dragging = null;
+        let dragging = null;
 
-        if (entryVal !== null) {{
-            series.createPriceLine({{ price: entryVal, color: '#00b0ff', lineWidth: 2, lineStyle: 0, axisLabelVisible: true, title: 'ENTRY' }});
-        }}
-        if (tgtVal !== null) {{
-            tgtLine = series.createPriceLine({{ price: tgtVal, color: '#0ecb81', lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: 'TGT ⇅ (Drag)' }});
-        }}
-        if (slVal !== null) {{
-            slLine = series.createPriceLine({{ price: slVal, color: '#f6465d', lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: 'SL ⇅ (Drag)' }});
+        let allPrices = candles.flatMap(c => [c.h, c.l]);
+        if (entryVal !== null) allPrices.push(entryVal);
+        if (slVal !== null) allPrices.push(slVal);
+        if (tgtVal !== null) allPrices.push(tgtVal);
+        const pad = {15 if idx == 'NIFTY' else 40};
+        const minP = Math.min(...allPrices) - pad;
+        const maxP = Math.max(...allPrices) + pad;
+
+        const W = canvas.width, H = canvas.height, rightMargin = 55;
+        const pToY = (p) => H - ((p - minP) / (maxP - minP)) * H;
+        const yToP = (y) => Math.round((minP + ((H - y) / H) * (maxP - minP)) * 10) / 10;
+
+        function drawLine(price, color, label, dashed) {{
+            if (price === null) return;
+            const y = pToY(price);
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.5;
+            if (dashed) ctx.setLineDash([5, 4]);
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W - rightMargin, y); ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = color;
+            ctx.fillRect(W - rightMargin, y - 9, rightMargin, 18);
+            ctx.fillStyle = (color === '#f6465d') ? '#fff' : '#000';
+            ctx.font = 'bold 9px sans-serif';
+            ctx.fillText(price.toFixed(1), W - rightMargin + 3, y + 3);
+            ctx.fillStyle = color;
+            ctx.fillRect(4, y - 16, ctx.measureText(label).width + 8, 14);
+            ctx.fillStyle = (color === '#f6465d') ? '#fff' : '#000';
+            ctx.fillText(label, 8, y - 6);
+            ctx.restore();
         }}
 
-        const el = document.getElementById('tvchart');
-        el.addEventListener('pointerdown', (e) => {{
-            const rect = el.getBoundingClientRect();
-            const price = series.coordinateToPrice(e.clientY - rect.top);
-            if (slVal !== null && Math.abs(price - slVal) < 15) {{ dragging = 'SL'; chart.applyOptions({{ handleScroll: false }}); }}
-            else if (tgtVal !== null && Math.abs(price - tgtVal) < 15) {{ dragging = 'TGT'; chart.applyOptions({{ handleScroll: false }}); }}
+        function render() {{
+            ctx.clearRect(0, 0, W, H);
+            ctx.strokeStyle = '#161a1e'; ctx.lineWidth = 1;
+            for (let i = 1; i < 6; i++) {{
+                let gy = (H / 6) * i;
+                ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W - rightMargin, gy); ctx.stroke();
+                ctx.fillStyle = '#848e9c'; ctx.font = '9px sans-serif';
+                ctx.fillText(yToP(gy).toFixed(0), W - rightMargin + 4, gy + 3);
+            }}
+            const cw = (W - rightMargin - 10) / candles.length;
+            candles.forEach((c, i) => {{
+                const x = 5 + i * cw + cw / 2;
+                const isUp = c.c >= c.o;
+                ctx.strokeStyle = isUp ? '#0ecb81' : '#f6465d';
+                ctx.fillStyle = isUp ? '#0ecb81' : '#f6465d';
+                ctx.beginPath(); ctx.moveTo(x, pToY(c.h)); ctx.lineTo(x, pToY(c.l)); ctx.stroke();
+                const top = pToY(Math.max(c.o, c.c)), bot = pToY(Math.min(c.o, c.c));
+                ctx.fillRect(x - cw * 0.32, top, cw * 0.64, Math.max(2, bot - top));
+            }});
+            drawLine(spot, '#848e9c', 'SPOT', true);
+            drawLine(entryVal, '#00b0ff', 'ENTRY', false);
+            drawLine(tgtVal, '#0ecb81', 'TGT ⇅', true);
+            drawLine(slVal, '#f6465d', 'SL ⇅', true);
+        }}
+
+        canvas.addEventListener('pointerdown', (e) => {{
+            const rect = canvas.getBoundingClientRect();
+            const y = (e.clientY - rect.top) * (H / rect.height);
+            if (slVal !== null && Math.abs(y - pToY(slVal)) < 18) dragging = 'SL';
+            else if (tgtVal !== null && Math.abs(y - pToY(tgtVal)) < 18) dragging = 'TGT';
         }});
-        window.addEventListener('pointermove', (e) => {{
+        canvas.addEventListener('pointermove', (e) => {{
             if (!dragging) return;
-            const rect = el.getBoundingClientRect();
-            const newPrice = Math.round(series.coordinateToPrice(e.clientY - rect.top) * 10) / 10;
-            if (dragging === 'SL' && slLine) {{ slVal = newPrice; slLine.applyOptions({{ price: newPrice }}); }}
-            if (dragging === 'TGT' && tgtLine) {{ tgtVal = newPrice; tgtLine.applyOptions({{ price: newPrice }}); }}
+            const rect = canvas.getBoundingClientRect();
+            const y = (e.clientY - rect.top) * (H / rect.height);
+            if (dragging === 'SL') slVal = yToP(y);
+            if (dragging === 'TGT') tgtVal = yToP(y);
+            render();
         }});
-        window.addEventListener('pointerup', () => {{
-            if (dragging) {{ dragging = null; chart.applyOptions({{ handleScroll: true }}); }}
-        }});
+        window.addEventListener('pointerup', () => {{ dragging = null; }});
+        render();
         </script>
         """
-        components.html(html_chart, height=315)
+        components.html(html_chart, height=305)
 
         # 4. Slim Controls Below Chart
         if ap:
