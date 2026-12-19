@@ -41,20 +41,15 @@ for k in ["NIFTY", "SENSEX"]:
     c = st.session_state.candles[k][-1]
     c["close"] = spots[k]; c["high"] = max(c["high"], spots[k]); c["low"] = min(c["low"], spots[k])
 
-for p in list(st.session_state.pos):
+# फक्त चालू पोझिशनचा LTP आणि Trailing SL अपडेट करेल (आपोआप कधीही Exit करणार नाही)
+for p in st.session_state.pos:
     sp = spots[p["index"]]
     p["ltp"] = broker.get_option_ltp(p["index"], sp, p["strike"], p["opt_type"])
-    pnl = round((p["ltp"] - p["entry_price"]) * p["qty"], 2)
-    if p["tsl"]:
+    if p.get("tsl") and p.get("sl") is not None:
         if p["opt_type"] == "CE" and sp > p["best"]:
             p["sl"] = round(p["sl"] + (sp - p["best"]), 1); p["best"] = sp
         elif p["opt_type"] == "PE" and sp < p["best"]:
             p["sl"] = round(p["sl"] - (p["best"] - sp), 1); p["best"] = sp
-    hit = ("SL HIT" if sp <= p["sl"] else "TARGET HIT" if sp >= p["tgt"] else None) if p["opt_type"] == "CE" else ("SL HIT" if sp >= p["sl"] else "TARGET HIT" if sp <= p["tgt"] else None)
-    if hit:
-        broker.exit_market_order(p["order_id"], p["symbol"], p["qty"], p["ltp"])
-        st.session_state.hist.append({**p, "exit_price": p["ltp"], "pnl": pnl, "status": hit})
-        st.session_state.pos.remove(p)
 
 t1, t2 = st.columns([2, 1])
 t1.caption(f"Current Expiry: **{broker.get_current_expiry(st.session_state.idx)}**")
@@ -88,7 +83,7 @@ if st.session_state.tab == "STRIKES":
             a.caption(f"**{st_p} CE**\n₹{ltp}")
             if b.button("BUY", key=f"ce_{i}", type="primary", use_container_width=True):
                 r = broker.place_market_order(idx, exp, st_p, "CE", st.session_state.lots[idx], MULT[idx], ltp)
-                r.update({"index": idx, "spot_entry": sp, "best": sp, "sl": round(sp - step*0.5, 1), "tgt": round(sp + step, 1), "tsl": False, "ltp": ltp})
+                r.update({"index": idx, "spot_entry": sp, "best": sp, "sl": None, "tgt": None, "tsl": False, "ltp": ltp})
                 st.session_state.pos.append(r); st.rerun()
 
     with pe_col:
@@ -100,7 +95,7 @@ if st.session_state.tab == "STRIKES":
             a.caption(f"**{st_p} PE**\n₹{ltp}")
             if b.button("BUY", key=f"pe_{i}", type="primary", use_container_width=True):
                 r = broker.place_market_order(idx, exp, st_p, "PE", st.session_state.lots[idx], MULT[idx], ltp)
-                r.update({"index": idx, "spot_entry": sp, "best": sp, "sl": round(sp + step*0.5, 1), "tgt": round(sp - step, 1), "tsl": False, "ltp": ltp})
+                r.update({"index": idx, "spot_entry": sp, "best": sp, "sl": None, "tgt": None, "tsl": False, "ltp": ltp})
                 st.session_state.pos.append(r); st.rerun()
 
     if st.session_state.pos:
