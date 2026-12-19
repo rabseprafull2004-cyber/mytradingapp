@@ -9,12 +9,19 @@ from broker_api import BrokerConnector
 st.set_page_config(page_title="Pro Scalper", layout="centered", initial_sidebar_state="collapsed")
 st_autorefresh(interval=1000, key="live_tick_refresh")
 
-# स्केचसारख्या प्रोफेशनल ब्रोकर UI साठी Custom CSS
+# स्केचनुसार हुबेहूब मोबाईल ब्रोकर UI CSS
 st.markdown("""
 <style>
     header[data-testid="stHeader"], footer { display: none !important; }
     .stApp { background-color: #0b0e11 !important; color: #eaecef !important; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
-    .block-container { padding: 0.5rem 0.6rem 4.5rem 0.6rem !important; max-width: 430px !important; margin: auto; }
+    .block-container {
+        padding: 0.6rem 0.7rem 1rem 0.7rem !important;
+        max-width: 410px !important;
+        margin: 0.5rem auto !important;
+        background-color: #11151c;
+        border: 1px solid #2b3139;
+        border-radius: 18px;
+    }
     div[data-testid="stHorizontalBlock"] {
         display: flex !important;
         flex-direction: row !important;
@@ -27,51 +34,63 @@ st.markdown("""
         background-color: #1e2329 !important;
         color: #eaecef !important;
         border: 1px solid #2b3139 !important;
-        border-radius: 8px !important;
-        padding: 4px 8px !important;
-        font-size: 12px !important;
+        border-radius: 7px !important;
+        padding: 3px 6px !important;
+        font-size: 11px !important;
         font-weight: 700 !important;
-        min-height: 36px !important;
+        min-height: 34px !important;
     }
     .stButton > button[kind="primary"] {
         background-color: #0ecb81 !important;
         color: #0b0e11 !important;
         border: none !important;
     }
+    /* उजव्या बाजूच्या PUT कॉलममधील BUY बटणे लाल करण्यासाठी */
+    div[data-testid="column"]:nth-of-type(2) .stButton > button[kind="primary"] {
+        background-color: #f6465d !important;
+        color: #ffffff !important;
+    }
     .strike-card {
+        background-color: #161a1e;
+        border: 1px solid #2b3139;
+        border-radius: 7px;
+        padding: 5px 7px;
+        margin-bottom: 3px;
+    }
+    .strike-title { font-size: 12px; font-weight: 700; color: #ffffff; margin: 0; line-height: 1.2; }
+    .strike-price { font-size: 10px; color: #848e9c; margin: 0; line-height: 1.2; }
+    .active-trade-box {
         background-color: #161a1e;
         border: 1px solid #2b3139;
         border-radius: 8px;
         padding: 6px 8px;
-        margin-bottom: 4px;
+        margin-top: 6px;
     }
-    .strike-title { font-size: 13px; font-weight: 700; color: #ffffff; margin: 0; }
-    .strike-price { font-size: 11px; color: #848e9c; margin: 0; }
-    .active-trade-box {
-        background-color: #161a1e;
-        border: 1px solid #2b3139;
-        border-radius: 10px;
-        padding: 8px 10px;
-        margin-top: 8px;
-    }
-    hr { margin: 6px 0 !important; border-color: #1e2329 !important; }
+    hr { margin: 6px 0 !important; border-color: #2b3139 !important; }
     p { margin-bottom: 0 !important; }
 </style>
 """, unsafe_allow_html=True)
 
-if "mode" not in st.session_state: st.session_state.mode = "PAPER"
-if "selected_index" not in st.session_state: st.session_state.selected_index = "NIFTY"
-if "spots" not in st.session_state: st.session_state.spots = {"NIFTY": 25728.55, "SENSEX": 83654.40}
+if "mode" not in st.session_state:
+    st.session_state.mode = "PAPER"
+if "selected_index" not in st.session_state:
+    st.session_state.selected_index = "NIFTY"
+if "spots" not in st.session_state:
+    st.session_state.spots = {"NIFTY": 25728.55, "SENSEX": 83654.40}
 if "candles_history" not in st.session_state:
     now_ts = int(time.time())
     st.session_state.candles_history = {
         "NIFTY": [{"time": now_ts - (30 - i) * 60, "open": 25710 + i*0.5, "high": 25720 + i*0.5, "low": 25705 + i*0.5, "close": 25715 + i*0.5} for i in range(30)],
         "SENSEX": [{"time": now_ts - (30 - i) * 60, "open": 83600 + i*1.5, "high": 83620 + i*1.5, "low": 83590 + i*1.5, "close": 83610 + i*1.5} for i in range(30)]
     }
-if "locked_lots" not in st.session_state: st.session_state.locked_lots = {"NIFTY": 1, "SENSEX": 1}
-if "active_tab" not in st.session_state: st.session_state.active_tab = "STRIKES"
-if "open_positions" not in st.session_state: st.session_state.open_positions = []
-if "order_history" not in st.session_state: st.session_state.order_history = []
+if "locked_lots" not in st.session_state:
+    st.session_state.locked_lots = {"NIFTY": 1, "SENSEX": 1}
+if "active_tab" not in st.session_state:
+    st.session_state.active_tab = "STRIKES"
+if "open_positions" not in st.session_state:
+    st.session_state.open_positions = []
+if "order_history" not in st.session_state:
+    st.session_state.order_history = []
 
 broker = BrokerConnector(mode=st.session_state.mode)
 LOT_MULTIPLIER = {"NIFTY": 65, "SENSEX": 20}
@@ -105,11 +124,15 @@ for pos in list(st.session_state.open_positions):
 
     hit_reason = None
     if pos["opt_type"] == "CE":
-        if curr_spot <= pos["sl_spot"]: hit_reason = "SL HIT"
-        elif curr_spot >= pos["tgt_spot"]: hit_reason = "TARGET HIT"
+        if curr_spot <= pos["sl_spot"]:
+            hit_reason = "SL HIT"
+        elif curr_spot >= pos["tgt_spot"]:
+            hit_reason = "TARGET HIT"
     else:
-        if curr_spot >= pos["sl_spot"]: hit_reason = "SL HIT"
-        elif curr_spot <= pos["tgt_spot"]: hit_reason = "TARGET HIT"
+        if curr_spot >= pos["sl_spot"]:
+            hit_reason = "SL HIT"
+        elif curr_spot <= pos["tgt_spot"]:
+            hit_reason = "TARGET HIT"
 
     if hit_reason:
         broker.exit_market_order(pos["order_id"], pos["symbol"], pos["qty"], curr_ltp)
@@ -119,7 +142,7 @@ for pos in list(st.session_state.open_positions):
 
 # --- 1. TOP BAR ---
 t1, t2 = st.columns([2, 1])
-t1.markdown(f"<span style='font-size:12px; color:#848e9c;'>Current Expiry: <b style='color:#fff;'>{broker.get_current_expiry(st.session_state.selected_index)}</b></span>", unsafe_allow_html=True)
+t1.markdown(f"<span style='font-size:11px; color:#848e9c;'>Current Expiry: <b style='color:#fff;'>{broker.get_current_expiry(st.session_state.selected_index)}</b></span>", unsafe_allow_html=True)
 with t2:
     st.session_state.mode = st.selectbox("Mode", ["PAPER", "REAL"], index=0 if st.session_state.mode == "PAPER" else 1, label_visibility="collapsed")
 
@@ -142,19 +165,19 @@ expiry = broker.get_current_expiry(idx)
 # --- SCREEN 1: 4-OTM STRIKES ---
 if st.session_state.active_tab == "STRIKES":
     l1, l2, l3 = st.columns([1.8, 1.5, 1.3])
-    l1.markdown(f"<span style='font-size:12px;'>🔒 Lots ({idx}):</span>", unsafe_allow_html=True)
+    l1.markdown(f"<span style='font-size:11px;'>🔒 Lots ({idx}):</span>", unsafe_allow_html=True)
     new_lot = l2.number_input("Lots", min_value=1, max_value=100, value=st.session_state.locked_lots[idx], step=1, key=f"lot_{idx}", label_visibility="collapsed")
     if new_lot != st.session_state.locked_lots[idx]:
         st.session_state.locked_lots[idx] = new_lot
-    l3.markdown(f"<span style='font-size:12px; color:#848e9c;'>Qty: <b style='color:#fff;'>{st.session_state.locked_lots[idx] * LOT_MULTIPLIER[idx]}</b></span>", unsafe_allow_html=True)
+    l3.markdown(f"<span style='font-size:11px; color:#848e9c;'>Qty: <b style='color:#fff;'>{st.session_state.locked_lots[idx] * LOT_MULTIPLIER[idx]}</b></span>", unsafe_allow_html=True)
 
     col_ce, col_pe = st.columns(2)
     with col_ce:
-        st.markdown("<div style='font-size:11px; font-weight:700; color:#0ecb81; margin:4px 0;'>🟩 CALL (CE)</div>", unsafe_allow_html=True)
+        st.markdown("<div style='font-size:11px; font-weight:700; color:#0ecb81; margin:3px 0;'>🟩 CALL (CE)</div>", unsafe_allow_html=True)
         for i in range(1, 5):
             strike = atm + (i * step)
             ltp = broker.get_option_ltp(idx, spot_val, strike, "CE")
-            c_info, c_btn = st.columns([1.5, 1])
+            c_info, c_btn = st.columns([1.6, 1])
             c_info.markdown(f"<div class='strike-card'><p class='strike-title'>{strike} CE</p><p class='strike-price'>₹{ltp}</p></div>", unsafe_allow_html=True)
             if c_btn.button("BUY", key=f"buy_ce_{i}", type="primary", use_container_width=True):
                 res = broker.place_market_order(idx, expiry, strike, "CE", st.session_state.locked_lots[idx], LOT_MULTIPLIER[idx], ltp)
@@ -163,11 +186,11 @@ if st.session_state.active_tab == "STRIKES":
                 st.rerun()
 
     with col_pe:
-        st.markdown("<div style='font-size:11px; font-weight:700; color:#f6465d; margin:4px 0;'>🟥 PUT (PE)</div>", unsafe_allow_html=True)
+        st.markdown("<div style='font-size:11px; font-weight:700; color:#f6465d; margin:3px 0;'>🟥 PUT (PE)</div>", unsafe_allow_html=True)
         for i in range(1, 5):
             strike = atm - (i * step)
             ltp = broker.get_option_ltp(idx, spot_val, strike, "PE")
-            p_info, p_btn = st.columns([1.5, 1])
+            p_info, p_btn = st.columns([1.6, 1])
             p_info.markdown(f"<div class='strike-card'><p class='strike-title'>{strike} PE</p><p class='strike-price'>₹{ltp}</p></div>", unsafe_allow_html=True)
             if p_btn.button("BUY", key=f"buy_pe_{i}", type="primary", use_container_width=True):
                 res = broker.place_market_order(idx, expiry, strike, "PE", st.session_state.locked_lots[idx], LOT_MULTIPLIER[idx], ltp)
@@ -180,7 +203,3 @@ if st.session_state.active_tab == "STRIKES":
         pnl = round((latest["ltp"] - latest["entry_price"]) * latest["qty"], 2)
         p_color = "#0ecb81" if pnl >= 0 else "#f6465d"
         st.markdown("<div class='active-trade-box'>", unsafe_allow_html=True)
-        ex1, ex2, ex3 = st.columns([2.2, 1, 1.2])
-        ex1.markdown(f"<span style='font-size:12px;'><b>{latest['symbol']}</b><br><span style='color:{p_color}; font-weight:700;'>P&L: ₹{pnl}</span></span>", unsafe_allow_html=True)
-        if ex2.button("Exit", key="s1_exit", use_container_width=True):
-            broker.exit_market_order(latest["order_id"], latest["symbol"], latest["qty"], latest["ltp"])
