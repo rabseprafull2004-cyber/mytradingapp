@@ -1,5 +1,5 @@
 from urllib.parse import parse_qs, urlparse
-from broker import BrokerConnector
+from broker_api import BrokerConnector
 from fyers_apiv3 import fyersModel
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
