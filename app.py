@@ -15,8 +15,6 @@ st.markdown("""
     header[data-testid="stHeader"], footer { display: none !important; }
     .stApp { background-color: #0b0e11 !important; color: #eaecef !important; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
     .block-container { padding: 0.5rem 0.6rem 4.5rem 0.6rem !important; max-width: 430px !important; margin: auto; }
-    
-    /* मोबाईलवर सुद्धा कॉलम एकाखाली एक न जाता शेजारीच राहण्यासाठी */
     div[data-testid="stHorizontalBlock"] {
         display: flex !important;
         flex-direction: row !important;
@@ -24,12 +22,7 @@ st.markdown("""
         gap: 6px !important;
         align-items: center !important;
     }
-    div[data-testid="column"] {
-        min-width: 0 !important;
-        flex: 1 1 auto !important;
-    }
-
-    /* प्रोफेशनल बटणे */
+    div[data-testid="column"] { min-width: 0 !important; flex: 1 1 auto !important; }
     .stButton > button {
         background-color: #1e2329 !important;
         color: #eaecef !important;
@@ -39,15 +32,12 @@ st.markdown("""
         font-size: 12px !important;
         font-weight: 700 !important;
         min-height: 36px !important;
-        transition: 0.15s;
     }
     .stButton > button[kind="primary"] {
         background-color: #0ecb81 !important;
         color: #0b0e11 !important;
         border: none !important;
     }
-    
-    /* स्ट्राइक कार्ड बॉक्स */
     .strike-card {
         background-color: #161a1e;
         border: 1px solid #2b3139;
@@ -57,8 +47,6 @@ st.markdown("""
     }
     .strike-title { font-size: 13px; font-weight: 700; color: #ffffff; margin: 0; }
     .strike-price { font-size: 11px; color: #848e9c; margin: 0; }
-    
-    /* स्लिम Active Trade बार */
     .active-trade-box {
         background-color: #161a1e;
         border: 1px solid #2b3139;
@@ -71,7 +59,6 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# --- Session States ---
 if "mode" not in st.session_state: st.session_state.mode = "PAPER"
 if "selected_index" not in st.session_state: st.session_state.selected_index = "NIFTY"
 if "spots" not in st.session_state: st.session_state.spots = {"NIFTY": 25728.55, "SENSEX": 83654.40}
@@ -130,7 +117,7 @@ for pos in list(st.session_state.open_positions):
         st.session_state.open_positions.remove(pos)
         st.toast(f"⚡ {pos['symbol']}: {hit_reason}")
 
-# --- 1. TOP BAR (Current Expiry + Paper/Real + Nifty/Sensex Cards) ---
+# --- 1. TOP BAR ---
 t1, t2 = st.columns([2, 1])
 t1.markdown(f"<span style='font-size:12px; color:#848e9c;'>Current Expiry: <b style='color:#fff;'>{broker.get_current_expiry(st.session_state.selected_index)}</b></span>", unsafe_allow_html=True)
 with t2:
@@ -188,10 +175,12 @@ if st.session_state.active_tab == "STRIKES":
                 st.session_state.open_positions.append(res)
                 st.rerun()
 
-    # स्लिम Active Trade आणि Exit / Exit All पट्टी
     if st.session_state.open_positions:
         latest = st.session_state.open_positions[-1]
         pnl = round((latest["ltp"] - latest["entry_price"]) * latest["qty"], 2)
         p_color = "#0ecb81" if pnl >= 0 else "#f6465d"
         st.markdown("<div class='active-trade-box'>", unsafe_allow_html=True)
         ex1, ex2, ex3 = st.columns([2.2, 1, 1.2])
+        ex1.markdown(f"<span style='font-size:12px;'><b>{latest['symbol']}</b><br><span style='color:{p_color}; font-weight:700;'>P&L: ₹{pnl}</span></span>", unsafe_allow_html=True)
+        if ex2.button("Exit", key="s1_exit", use_container_width=True):
+            broker.exit_market_order(latest["order_id"], latest["symbol"], latest["qty"], latest["ltp"])
