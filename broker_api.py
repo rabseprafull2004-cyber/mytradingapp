@@ -3,7 +3,6 @@ import datetime
 import random
 from fyers_apiv3 import fyersModel
 
-
 class BrokerConnector:
 
   def __init__(self, mode="PAPER", client_id="", access_token=""):
@@ -21,30 +20,30 @@ class BrokerConnector:
 
   def _get_expiry_date(self, index):
     today = datetime.date.today()
-    # NIFTY = Thursday (3), SENSEX = Tuesday (1)
-    target_weekday = 3 if index == "NIFTY" else 1
+    # NIFTY = Tuesday (1), SENSEX = Thursday (3)
+    target_weekday = 1 if index == "NIFTY" else 3
     days_ahead = target_weekday - today.weekday()
     if days_ahead < 0:
       days_ahead += 7
     return today + datetime.timedelta(days=days_ahead)
 
-  def _is_monthly_expiry(self, exp_date, target_weekday):
-    last_day = calendar.monthrange(exp_date.year, exp_date.month)[1]
-    last_date = datetime.date(exp_date.year, exp_date.month, last_day)
-    offset = (last_date.weekday() - target_weekday) % 7
-    last_target_day = last_date - datetime.timedelta(days=offset)
-    return exp_date == last_target_day
-
   def get_current_expiry(self, index):
-    return self._get_expiry_date(index).strftime("%d %b %Y")
+    expiry_date = self._get_expiry_date(index)
+    return expiry_date.strftime("%d %b %Y")
 
   def get_fyers_option_symbol(self, index, strike, opt_type):
     exp = self._get_expiry_date(index)
-    target_weekday = 3 if index == "NIFTY" else 1
+    target_weekday = 1 if index == "NIFTY" else 3
     yy = exp.strftime("%y")
     exch = "NSE" if index == "NIFTY" else "BSE"
 
-    if self._is_monthly_expiry(exp, target_weekday):
+    last_day = calendar.monthrange(exp.year, exp.month)[1]
+    last_date = datetime.date(exp.year, exp.month, last_day)
+    last_target_day = last_date - datetime.timedelta(
+        days=(last_date.weekday() - target_weekday) % 7
+    )
+
+    if exp == last_target_day:
       mmm = exp.strftime("%b").upper()
       return f"{exch}:{index}{yy}{mmm}{int(strike)}{opt_type}"
 
