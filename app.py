@@ -1,9 +1,8 @@
 import streamlit as st
-import pandas as pd
 import time
 from streamlit_autorefresh import st_autorefresh
-from streamlit_lightweight_charts import renderLightweightCharts
 from broker_api import BrokerConnector
+from views import render_charts_and_orders
 
 st.set_page_config(page_title="Pro Scalper", layout="centered", initial_sidebar_state="collapsed")
 st_autorefresh(interval=1000, key="tick")
@@ -40,9 +39,7 @@ spots = st.session_state.spots
 
 for k in ["NIFTY", "SENSEX"]:
     c = st.session_state.candles[k][-1]
-    c["close"] = spots[k]
-    c["high"] = max(c["high"], spots[k])
-    c["low"] = min(c["low"], spots[k])
+    c["close"] = spots[k]; c["high"] = max(c["high"], spots[k]); c["low"] = min(c["low"], spots[k])
 
 for p in list(st.session_state.pos):
     sp = spots[p["index"]]
@@ -59,7 +56,6 @@ for p in list(st.session_state.pos):
         st.session_state.hist.append({**p, "exit_price": p["ltp"], "pnl": pnl, "status": hit})
         st.session_state.pos.remove(p)
 
-# TOP BAR
 t1, t2 = st.columns([2, 1])
 t1.caption(f"Current Expiry: **{broker.get_current_expiry(st.session_state.idx)}**")
 st.session_state.mode = t2.selectbox("Mode", ["PAPER", "REAL"], index=0 if st.session_state.mode == "PAPER" else 1, label_visibility="collapsed")
@@ -75,7 +71,6 @@ step = 50 if idx == "NIFTY" else 100
 atm = round(sp / step) * step
 exp = broker.get_current_expiry(idx)
 
-# SCREEN 1: 4-OTM STRIKES
 if st.session_state.tab == "STRIKES":
     l1, l2, l3 = st.columns([1.8, 1.5, 1.3])
     l1.caption(f"🔒 **Lots ({idx}):**")
@@ -124,43 +119,14 @@ if st.session_state.tab == "STRIKES":
                 broker.exit_market_order(x["order_id"], x["symbol"], x["qty"], x["ltp"])
                 st.session_state.hist.append({**x, "exit_price": x["ltp"], "pnl": xp, "status": "EXIT ALL"})
             st.session_state.pos.clear(); st.rerun()
+else:
+    render_charts_and_orders(broker, idx, spots)
 
-# SCREEN 2: SPOT CHART
-elif st.session_state.tab == "CHARTS":
-    ipos = [p for p in st.session_state.pos if p["index"] == idx]
-    lines = []
-    if ipos:
-        ap = ipos[-1]
-        lines = [
-            {"price": ap["tgt"], "color": "#0ecb81", "lineWidth": 2, "lineStyle": 2, "axisLabelVisible": True, "title": "TARGET"},
-            {"price": ap["spot_entry"], "color": "#00b0ff", "lineWidth": 2, "lineStyle": 0, "axisLabelVisible": True, "title": f"ENTRY: {ap['symbol']}"},
-            {"price": ap["sl"], "color": "#f6465d", "lineWidth": 2, "lineStyle": 2, "axisLabelVisible": True, "title": "SL"}
-        ]
-    opts = {"height": 270, "layout": {"background": {"type": "solid", "color": "#11151c"}, "textColor": "#848e9c"}, "grid": {"vertLines": {"color": "#1e2329"}, "horzLines": {"color": "#1e2329"}}, "timeScale": {"timeVisible": True}}
-    renderLightweightCharts([{"chart": opts, "series": [{"type": "Candlestick", "data": st.session_state.candles[idx], "priceLines": lines}]}], key=f"ch_{idx}")
-    if ipos:
-        ap = ipos[-1]
-        pnl = round((ap["ltp"] - ap["entry_price"]) * ap["qty"], 2)
-        s1, s2 = st.columns(2)
-        ap["sl"] = s1.number_input("SL (Spot)", value=float(ap["sl"]), step=5.0, key="csl")
-        ap["tgt"] = s2.number_input("Target (Spot)", value=float(ap["tgt"]), step=5.0, key="ctgt")
-        b1, b2, b3 = st.columns([2, 1.5, 1])
-        b1.caption(f"**{ap['symbol']}**\n**₹{pnl}**")
-        ap["tsl"] = b2.toggle("Trailing SL", value=ap["tsl"], key="ctsl")
-        if b3.button("Exit ✖", key="cex", type="primary", use_container_width=True):
-            broker.exit_market_order(ap["order_id"], ap["symbol"], ap["qty"], ap["ltp"])
-            st.session_state.hist.append({**ap, "exit_price": ap["ltp"], "pnl": pnl, "status": "EXITED"})
-            st.session_state.pos.remove(ap); st.rerun()
-    else:
-        st.caption(f"{idx} मध्ये कोणतीही पोझिशन चालू नाही.")
-
-# SCREEN 3: ORDERS
-elif st.session_state.tab == "ORDERS":
-    if st.session_state.pos:
-        if st.button("🚨 EXIT ALL POSITIONS (Market)", type="primary", use_container_width=True):
-            for x in list(st.session_state.pos):
-                xp = round((x["ltp"] - x["entry_price"]) * x["qty"], 2)
-                broker.exit_market_order(x["order_id"], x["symbol"], x["qty"], x["ltp"])
-                st.session_state.hist.append({**x, "exit_price": x["ltp"], "pnl": xp, "status": "EXIT ALL"})
-            st.session_state.pos.clear(); st.rerun()
-        for x in list(st.session_state.pos):
+st.markdown("---")
+n1, n2, n3 = st.columns(3)
+if n1.button("📊 4-OTM", use_container_width=True, type="primary" if st.session_state.tab=="STRIKES" else "secondary"):
+    st.session_state.tab = "STRIKES"; st.rerun()
+if n2.button("📈 Charts", use_container_width=True, type="primary" if st.session_state.tab=="CHARTS" else "secondary"):
+    st.session_state.tab = "CHARTS"; st.rerun()
+if n3.button(f"🧾 Orders ({len(st.session_state.pos)})", use_container_width=True, type="primary" if st.session_state.tab=="ORDERS" else "secondary"):
+    st.session_state.tab = "ORDERS"; st.rerun()
