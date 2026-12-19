@@ -9,8 +9,8 @@ from broker_api import BrokerConnector
 st.set_page_config(page_title="Pro Scalper", layout="centered", initial_sidebar_state="collapsed")
 st_autorefresh(interval=1000, key="live_tick_refresh")
 
-# स्केचसारख्या डार्क ब्रोकर UI साठी CSS
-css_code = """
+# Mobile Broker UI Styling
+st.markdown("""
 <style>
     header[data-testid="stHeader"], footer { display: none !important; }
     .stApp { background-color: #0b0e11 !important; color: #eaecef !important; font-family: sans-serif; }
@@ -49,27 +49,10 @@ css_code = """
         background-color: #f6465d !important;
         color: #ffffff !important;
     }
-    .strike-card {
-        background-color: #161a1e;
-        border: 1px solid #2b3139;
-        border-radius: 8px;
-        padding: 5px 8px;
-        margin-bottom: 3px;
-    }
-    .strike-title { font-size: 12px; font-weight: 700; color: #ffffff; margin: 0; line-height: 1.2; }
-    .strike-price { font-size: 10px; color: #848e9c; margin: 0; line-height: 1.2; }
-    .active-trade-box {
-        background-color: #161a1e;
-        border: 1px solid #2b3139;
-        border-radius: 10px;
-        padding: 7px 9px;
-        margin-top: 6px;
-    }
     hr { margin: 6px 0 !important; border-color: #2b3139 !important; }
     p { margin-bottom: 0 !important; }
 </style>
-"""
-st.markdown(css_code, unsafe_allow_html=True)
+""", unsafe_allow_html=True)
 
 if "mode" not in st.session_state:
     st.session_state.mode = "PAPER"
@@ -138,7 +121,7 @@ for pos in list(st.session_state.open_positions):
         broker.exit_market_order(pos["order_id"], pos["symbol"], pos["qty"], curr_ltp)
         st.session_state.order_history.append({**pos, "exit_price": curr_ltp, "pnl": pnl, "status": hit_reason})
         st.session_state.open_positions.remove(pos)
-        st.toast(f"⚡ {pos['symbol']}: {hit_reason}")
+        st.toast(f"{pos['symbol']}: {hit_reason}")
 
 # 1. TOP BAR
 t1, t2 = st.columns([2, 1])
@@ -178,7 +161,7 @@ if st.session_state.active_tab == "STRIKES":
             strike = atm + (i * step)
             ltp = broker.get_option_ltp(idx, spot_val, strike, "CE")
             c_info, c_btn = st.columns([1.6, 1])
-            c_info.markdown(f"<div class='strike-card'><p class='strike-title'>{strike} CE</p><p class='strike-price'>₹{ltp}</p></div>", unsafe_allow_html=True)
+            c_info.caption(f"**{strike} CE**\n₹{ltp}")
             if c_btn.button("BUY", key=f"buy_ce_{i}", type="primary", use_container_width=True):
                 res = broker.place_market_order(idx, expiry, strike, "CE", st.session_state.locked_lots[idx], LOT_MULTIPLIER[idx], ltp)
                 res.update({"index": idx, "spot_entry": spot_val, "best_spot": spot_val, "sl_spot": round(spot_val - (step * 0.5), 1), "tgt_spot": round(spot_val + step, 1), "tsl_active": False, "ltp": ltp})
@@ -191,7 +174,7 @@ if st.session_state.active_tab == "STRIKES":
             strike = atm - (i * step)
             ltp = broker.get_option_ltp(idx, spot_val, strike, "PE")
             p_info, p_btn = st.columns([1.6, 1])
-            p_info.markdown(f"<div class='strike-card'><p class='strike-title'>{strike} PE</p><p class='strike-price'>₹{ltp}</p></div>", unsafe_allow_html=True)
+            p_info.caption(f"**{strike} PE**\n₹{ltp}")
             if p_btn.button("BUY", key=f"buy_pe_{i}", type="primary", use_container_width=True):
                 res = broker.place_market_order(idx, expiry, strike, "PE", st.session_state.locked_lots[idx], LOT_MULTIPLIER[idx], ltp)
                 res.update({"index": idx, "spot_entry": spot_val, "best_spot": spot_val, "sl_spot": round(spot_val + (step * 0.5), 1), "tgt_spot": round(spot_val - step, 1), "tsl_active": False, "ltp": ltp})
@@ -211,3 +194,18 @@ if st.session_state.active_tab == "STRIKES":
             st.session_state.open_positions.remove(latest)
             st.rerun()
         if ex3.button("EXIT ALL", key="s1_exit_all", type="primary", use_container_width=True):
+            for p in list(st.session_state.open_positions):
+                p_pnl = round((p["ltp"] - p["entry_price"]) * p["qty"], 2)
+                broker.exit_market_order(p["order_id"], p["symbol"], p["qty"], p["ltp"])
+                st.session_state.order_history.append({**p, "exit_price": p["ltp"], "pnl": p_pnl, "status": "EXIT ALL"})
+            st.session_state.open_positions.clear()
+            st.rerun()
+
+# SCREEN 2: SPOT CHART
+elif st.session_state.active_tab == "CHARTS":
+    idx_positions = [p for p in st.session_state.open_positions if p["index"] == idx]
+    price_lines = []
+    if idx_positions:
+        active_p = idx_positions[-1]
+        price_lines = [
+            {"price": active_p["tgt_spot"], "color": "#0ecb81", "lineWidth": 2, "lineStyle": 2, "axisLabelVisible": True, "title": "TARGET"},
