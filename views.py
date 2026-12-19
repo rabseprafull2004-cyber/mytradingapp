@@ -9,7 +9,6 @@ def render_charts_and_orders(broker, idx, spots):
         if "tf" not in st.session_state:
             st.session_state.tf = "1m"
 
-        # 1. Timeframe Bar
         tf1, tf2, tf3, tf4, tf_info = st.columns([1, 1, 1, 1, 2.2])
         for col, label in zip([tf1, tf2, tf3, tf4], ["1m", "3m", "5m", "15m"]):
             if col.button(label, key=f"tf_{label}", use_container_width=True, type="primary" if st.session_state.tf == label else "secondary"):
@@ -17,7 +16,6 @@ def render_charts_and_orders(broker, idx, spots):
                 st.rerun()
         tf_info.caption(f"🕯️ **{idx} ({st.session_state.tf})**")
 
-        # 2. Candles Data
         mult = {"1m": 1, "3m": 2, "5m": 3, "15m": 5}[st.session_state.tf]
         np.random.seed(42 + mult)
         n = 35
@@ -34,9 +32,8 @@ def render_charts_and_orders(broker, idx, spots):
         sl_p = ap["sl"] if (ap and ap.get("sl") is not None) else "null"
         tgt_p = ap["tgt"] if (ap and ap.get("tgt") is not None) else "null"
 
-        # 3. 100% Reliable Offline/Online Broker Drag & Drop Chart
         html_chart = f"""
-        <canvas id="brkChart" width="380" height="300" style="width:100%; height:300px; background:#0b0e11; border-radius:10px; border:1px solid #2b3139; touch-action:none;"></canvas>
+        <canvas id="brkChart" width="380" height="320" style="width:100%; height:320px; background:#0b0e11; border-radius:10px; border:1px solid #2b3139; touch-action:none;"></canvas>
         <script>
         const canvas = document.getElementById('brkChart');
         const ctx = canvas.getContext('2d');
@@ -106,8 +103,8 @@ def render_charts_and_orders(broker, idx, spots):
         canvas.addEventListener('pointerdown', (e) => {{
             const rect = canvas.getBoundingClientRect();
             const y = (e.clientY - rect.top) * (H / rect.height);
-            if (slVal !== null && Math.abs(y - pToY(slVal)) < 18) dragging = 'SL';
-            else if (tgtVal !== null && Math.abs(y - pToY(tgtVal)) < 18) dragging = 'TGT';
+            if (slVal !== null && Math.abs(y - pToY(slVal)) < 20) dragging = 'SL';
+            else if (tgtVal !== null && Math.abs(y - pToY(tgtVal)) < 20) dragging = 'TGT';
         }});
         canvas.addEventListener('pointermove', (e) => {{
             if (!dragging) return;
@@ -121,29 +118,26 @@ def render_charts_and_orders(broker, idx, spots):
         render();
         </script>
         """
-        components.html(html_chart, height=305)
+        components.html(html_chart, height=325)
 
-        # 4. Slim Controls Below Chart
         if ap:
             pnl = round((ap["ltp"] - ap["entry_price"]) * ap["qty"], 2)
             step = 20.0 if idx == "NIFTY" else 50.0
-            c_sl, c_tgt = st.columns(2)
-            with c_sl:
+            c1, c2 = st.columns(2)
+            with c1:
                 if ap.get("sl") is None:
-                    if st.button("➕ Set SL (Drag)", key="add_sl", use_container_width=True):
+                    if st.button("➕ SL", key="add_sl", use_container_width=True):
                         ap["sl"] = round(spots[idx] - step if ap["opt_type"] == "CE" else spots[idx] + step, 1); st.rerun()
                 else:
-                    s_in, s_del = st.columns([3, 1])
-                    ap["sl"] = s_in.number_input("SL", value=float(ap["sl"]), step=5.0, key="csl", label_visibility="collapsed")
-                    if s_del.button("✖", key="del_sl"): ap["sl"] = None; st.rerun()
-            with c_tgt:
+                    if st.button("✖ Remove SL", key="del_sl", use_container_width=True):
+                        ap["sl"] = None; st.rerun()
+            with c2:
                 if ap.get("tgt") is None:
-                    if st.button("➕ Set Target (Drag)", key="add_tgt", use_container_width=True):
+                    if st.button("➕ Target", key="add_tgt", use_container_width=True):
                         ap["tgt"] = round(spots[idx] + step if ap["opt_type"] == "CE" else spots[idx] - step, 1); st.rerun()
                 else:
-                    t_in, t_del = st.columns([3, 1])
-                    ap["tgt"] = t_in.number_input("Target", value=float(ap["tgt"]), step=5.0, key="ctgt", label_visibility="collapsed")
-                    if t_del.button("✖", key="del_tgt"): ap["tgt"] = None; st.rerun()
+                    if st.button("✖ Remove Target", key="del_tgt", use_container_width=True):
+                        ap["tgt"] = None; st.rerun()
 
             b1, b2, b3 = st.columns([2, 1.5, 1])
             b1.caption(f"**{ap['symbol']}**\n{'🟢' if pnl>=0 else '🔴'} **₹{pnl}**")
