@@ -4,3 +4,4 @@ numpy
 streamlit-lightweight-charts
 streamlit-autorefresh
 plotly
+fyers-apiv3
