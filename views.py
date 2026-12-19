@@ -122,6 +122,7 @@ def render_charts_and_orders(broker, idx, spots):
 
         if ap:
             pnl = round((ap["ltp"] - ap["entry_price"]) * ap["qty"], 2)
+            p_col = "#0ecb81" if pnl >= 0 else "#f6465d"
             step = 20.0 if idx == "NIFTY" else 50.0
             c1, c2 = st.columns(2)
             with c1:
@@ -140,7 +141,7 @@ def render_charts_and_orders(broker, idx, spots):
                         ap["tgt"] = None; st.rerun()
 
             b1, b2, b3 = st.columns([2, 1.5, 1])
-            b1.caption(f"**{ap['symbol']}**\n{'🟢' if pnl>=0 else '🔴'} **₹{pnl}**")
+            b1.markdown(f"<div style='font-size:12px; font-weight:700; color:#fff;'>{ap['symbol']}</div><div style='font-size:13px; font-weight:800; color:{p_col};'>{'+' if pnl>=0 else ''}₹{pnl:,.2f}</div>", unsafe_allow_html=True)
             ap["tsl"] = b2.toggle("Trailing SL", value=ap["tsl"], key="ctsl")
             if b3.button("Exit ✖", key="cex", type="primary", use_container_width=True):
                 broker.exit_market_order(ap["order_id"], ap["symbol"], ap["qty"], ap["ltp"])
@@ -151,23 +152,29 @@ def render_charts_and_orders(broker, idx, spots):
 
     elif st.session_state.tab == "ORDERS":
         if st.session_state.pos:
+            total_pnl = round(sum((x["ltp"] - x["entry_price"]) * x["qty"] for x in st.session_state.pos), 2)
+            tot_color = "#0ecb81" if total_pnl >= 0 else "#f6465d"
+            tot_bg = "rgba(14, 203, 129, 0.12)" if total_pnl >= 0 else "rgba(246, 70, 93, 0.12)"
+
+            st.markdown(f"""
+            <div style='background:{tot_bg}; border:1px solid {tot_color}; border-radius:10px; padding:8px 12px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;'>
+                <span style='font-size:12px; color:#eaecef; font-weight:600;'>TOTAL LIVE P&L ({len(st.session_state.pos)})</span>
+                <span style='font-size:16px; color:{tot_color}; font-weight:800;'>{'+' if total_pnl>=0 else ''}₹{total_pnl:,.2f}</span>
+            </div>
+            """, unsafe_allow_html=True)
+
             if st.button("🚨 EXIT ALL POSITIONS (Market)", type="primary", use_container_width=True):
                 for x in list(st.session_state.pos):
                     xp = round((x["ltp"] - x["entry_price"]) * x["qty"], 2)
                     broker.exit_market_order(x["order_id"], x["symbol"], x["qty"], x["ltp"])
                     st.session_state.hist.append({**x, "exit_price": x["ltp"], "pnl": xp, "status": "EXIT ALL"})
                 st.session_state.pos.clear(); st.rerun()
+
             for x in list(st.session_state.pos):
                 pnl = round((x["ltp"] - x["entry_price"]) * x["qty"], 2)
-                with st.container(border=True):
-                    o1, o2 = st.columns([3, 1])
-                    o1.caption(f"**{x['symbol']}** (Qty: {x['qty']})\nBuy: ₹{x['entry_price']} | LTP: ₹{x['ltp']} | **P&L: ₹{pnl}**")
-                    if o2.button("Exit", key=f"ox_{x['order_id']}", use_container_width=True):
-                        broker.exit_market_order(x["order_id"], x["symbol"], x["qty"], x["ltp"])
-                        st.session_state.hist.append({**x, "exit_price": x["ltp"], "pnl": pnl, "status": "EXITED"})
-                        st.session_state.pos.remove(x); st.rerun()
-        else:
-            st.info("कोणतीही चालू पोझिशन नाही.")
-        if st.session_state.hist:
-            st.caption("**Order History**")
-            st.dataframe(pd.DataFrame(st.session_state.hist)[["symbol", "qty", "entry_price", "exit_price", "pnl", "status"]], use_container_width=True)
+                p_color = "#0ecb81" if pnl >= 0 else "#f6465d"
+                badge_col = "#0ecb81" if x["opt_type"] == "CE" else "#f6465d"
+                o1, o2 = st.columns([3.2, 1])
+                o1.markdown(f"""
+                <div style='background:#161a1e; border:1px solid #2b3139; border-left:4px solid {p_color}; border-radius:8px; padding:8px 10px; margin-bottom:4px;'>
+                    <div style='display:flex; justify-content:space-between; align-items:center;'>
