@@ -14,7 +14,7 @@ header[data-testid="stHeader"], footer { display: none !important; }
 .block-container { padding: 0.5rem 0.6rem !important; max-width: 400px !important; margin: 0.3rem auto !important; background: #11151c; border: 1px solid #2b3139; border-radius: 18px; }
 div[data-testid="stHorizontalBlock"] { display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; gap: 6px !important; align-items: center !important; }
 div[data-testid="column"] { min-width: 0 !important; flex: 1 1 auto !important; }
-.stButton > button { background: #1e2329 !important; color: #fff !important; border: 1px solid #2b3139 !important; border-radius: 7px !important; padding: 3px 6px !important; font-size: 11px !important; font-weight: 700 !important; min-height: 33px !important; }
+.stButton > button { background: #1e2329 !important; color: #fff !important; border: 1px solid #2b3139 !important; border-radius: 7px !important; padding: 3px 6px !important; font-size: 12px !important; font-weight: 700 !important; min-height: 33px !important; }
 .stButton > button[kind="primary"] { background: #0ecb81 !important; color: #0b0e11 !important; border: none !important; }
 div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:nth-child(2) .stButton > button[kind="primary"] { background: #f6465d !important; color: #fff !important; }
 hr { margin: 5px 0 !important; border-color: #2b3139 !important; }
@@ -41,7 +41,6 @@ for k in ["NIFTY", "SENSEX"]:
     c = st.session_state.candles[k][-1]
     c["close"] = spots[k]; c["high"] = max(c["high"], spots[k]); c["low"] = min(c["low"], spots[k])
 
-# फक्त चालू पोझिशनचा LTP आणि Trailing SL अपडेट करेल (आपोआप कधीही Exit करणार नाही)
 for p in st.session_state.pos:
     sp = spots[p["index"]]
     p["ltp"] = broker.get_option_ltp(p["index"], sp, p["strike"], p["opt_type"])
@@ -67,11 +66,16 @@ atm = round(sp / step) * step
 exp = broker.get_current_expiry(idx)
 
 if st.session_state.tab == "STRIKES":
-    l1, l2, l3 = st.columns([1.8, 1.5, 1.3])
+    # Locked Lot Size with - and + buttons
+    l1, l_sub, l_val, l_add, l_qty = st.columns([2, 0.8, 0.9, 0.8, 1.5])
     l1.caption(f"🔒 **Lots ({idx}):**")
-    nl = l2.number_input("Lots", 1, 100, st.session_state.lots[idx], 1, key=f"l_{idx}", label_visibility="collapsed")
-    if nl != st.session_state.lots[idx]: st.session_state.lots[idx] = nl
-    l3.caption(f"Qty: **{st.session_state.lots[idx] * MULT[idx]}**")
+    if l_sub.button("➖", key="lot_minus", use_container_width=True):
+        if st.session_state.lots[idx] > 1:
+            st.session_state.lots[idx] -= 1; st.rerun()
+    l_val.markdown(f"<div style='text-align:center; font-weight:800; font-size:14px; background:#161a1e; border:1px solid #2b3139; border-radius:6px; padding:4px;'>{st.session_state.lots[idx]}</div>", unsafe_allow_html=True)
+    if l_add.button("➕", key="lot_plus", use_container_width=True):
+        st.session_state.lots[idx] += 1; st.rerun()
+    l_qty.caption(f"Qty: **{st.session_state.lots[idx] * MULT[idx]}**")
 
     ce_col, pe_col = st.columns(2)
     with ce_col:
@@ -101,9 +105,10 @@ if st.session_state.tab == "STRIKES":
     if st.session_state.pos:
         lat = st.session_state.pos[-1]
         pnl = round((lat["ltp"] - lat["entry_price"]) * lat["qty"], 2)
+        p_txt = f":green[**+₹{pnl:,.2f}**]" if pnl >= 0 else f":red[**-₹{abs(pnl):,.2f}**]"
         st.markdown("---")
         e1, e2, e3 = st.columns([2.2, 1, 1.2])
-        e1.caption(f"**{lat['symbol']}**\n{'🟢' if pnl>=0 else '🔴'} **₹{pnl}**")
+        e1.markdown(f"**{lat['symbol']}**  \n{p_txt}")
         if e2.button("EXIT", key="s1_ex", use_container_width=True):
             broker.exit_market_order(lat["order_id"], lat["symbol"], lat["qty"], lat["ltp"])
             st.session_state.hist.append({**lat, "exit_price": lat["ltp"], "pnl": pnl, "status": "EXITED"})
