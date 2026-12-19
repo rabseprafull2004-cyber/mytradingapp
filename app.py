@@ -1,9 +1,9 @@
 from urllib.parse import parse_qs, urlparse
-from broker_api import BrokerConnector
-from charts_orders import render_charts_and_orders
+from broker import BrokerConnector
 from fyers_apiv3 import fyersModel
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
+from views import render_charts_and_orders
 
 st.set_page_config(
     page_title="OTM Scalper Pro",
@@ -35,7 +35,7 @@ for k, v in defaults.items():
   if k not in st.session_state:
     st.session_state[k] = v
 
-# Auto-refresh दर २ सेकंदांनी
+# दर २ सेकंदांनी लाइव्ह डेटा रिफ्रेश
 st_autorefresh(interval=2000, key="live_tick")
 
 # FYERS API LOGIN PANEL
@@ -51,7 +51,7 @@ if not st.session_state.fy_token:
     st.session_state.fy_client_id = cid
     st.session_state.fy_secret = sec
 
-    # खात्री करा की FYERS MyAPI Dashboard मध्ये हीच URL सेव्ह आहे!
+    # FYERS MyAPI Dashboard मध्ये हीच URL सेव्ह असणे आवश्यक आहे
     REDIRECT_URI = "https://www.google.com"
 
     if cid and sec:
