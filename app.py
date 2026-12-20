@@ -21,7 +21,7 @@ st.markdown("""
         color: #000000 !important;
         font-weight: 700 !important;
     }
-    div[data-testid="column"]:nth-of-type(2) button[kind="secondary"] {
+    div[data-testid="stHorizontalBlock"] > div:nth-child(2) button[kind="secondary"] {
         background-color: #e5484d !important;
         border-color: #e5484d !important;
         color: #ffffff !important;
@@ -159,17 +159,17 @@ def live_trading_panel():
 
     if st.session_state.tab == "4-OTM":
         with st.container(border=True):
-            l1, l2, l3, l4, l5 = st.columns([2.2, 0.7, 0.7, 0.7, 1.5])
+            l1, l2, l3, l4, l5 = st.columns([1.8, 0.9, 0.6, 0.9, 1.4])
             l1.markdown(f"🔒 **Lots ({idx}):**")
-            if l2.button("➖", key="dec_lot", use_container_width=True):
+            if l2.button("-", key="dec_lot", use_container_width=True):
                 if st.session_state.lots > 1:
                     st.session_state.lots -= 1
                     st.rerun(scope="fragment")
-            l3.markdown(f"**{st.session_state.lots}**")
-            if l4.button("➕", key="inc_lot", use_container_width=True):
+            l3.markdown(f"<div style='text-align:center; padding-top:6px;'><b>{st.session_state.lots}</b></div>", unsafe_allow_html=True)
+            if l4.button("+", key="inc_lot", use_container_width=True):
                 st.session_state.lots += 1
                 st.rerun(scope="fragment")
-            l5.markdown(f"`Qty: {st.session_state.lots * lot_size}`")
+            l5.markdown(f"<div style='text-align:right; padding-top:6px;'><code>Qty: {st.session_state.lots * lot_size}</code></div>", unsafe_allow_html=True)
 
         col_ce, col_pe = st.columns(2)
         with col_ce:
@@ -177,7 +177,7 @@ def live_trading_panel():
             for strike in ce_strikes:
                 ltp = ltp_map[(strike, "CE")]
                 with st.container(border=True):
-                    s_col, b_col = st.columns([1.4, 1])
+                    s_col, b_col = st.columns([1.3, 1])
                     s_col.markdown(f"**{strike} CE**  \n₹{ltp:.2f}")
                     if b_col.button("BUY", key=f"ce_{strike}", type="primary", use_container_width=True):
                         res = broker.place_market_order(idx, expiry, strike, "CE", st.session_state.lots, lot_size, ltp)
@@ -190,7 +190,7 @@ def live_trading_panel():
             for strike in pe_strikes:
                 ltp = ltp_map[(strike, "PE")]
                 with st.container(border=True):
-                    s_col, b_col = st.columns([1.4, 1])
+                    s_col, b_col = st.columns([1.3, 1])
                     s_col.markdown(f"**{strike} PE**  \n₹{ltp:.2f}")
                     if b_col.button("BUY", key=f"pe_{strike}", type="secondary", use_container_width=True):
                         res = broker.place_market_order(idx, expiry, strike, "PE", st.session_state.lots, lot_size, ltp)
@@ -215,11 +215,3 @@ def live_trading_panel():
                         xp = round((x["ltp"] - x["entry_price"]) * x["qty"], 2)
                         broker.exit_market_order(x["order_id"], x["symbol"], x["qty"], x["ltp"], fyers_sym=x.get("fyers_sym", ""))
                         st.session_state.hist.append({**x, "exit_price": x["ltp"], "pnl": xp, "status": "EXIT ALL"})
-                    st.session_state.pos.clear()
-                    st.rerun(scope="fragment")
-    else:
-        render_charts_and_orders(broker, idx, st.session_state.spots)
-
-live_trading_panel()
-
-st.divider()
