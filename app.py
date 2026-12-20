@@ -1,16 +1,3 @@
-import base64
-import hashlib
-from urllib.parse import parse_qs, urlparse
-import pyotp
-import requests
-import streamlit as st
-
-if "fy_token" not in st.session_state:
-  st.session_state.fy_token = None
-if "fy_client_id" not in st.session_state:
-  st.session_state.fy_client_id = ""
-
-
 def login_with_pin(pin):
   try:
     cid = st.secrets["FYERS_CLIENT_ID"].strip()
@@ -88,23 +75,3 @@ def login_with_pin(pin):
     return None, f"Final Token Error: {r5}"
   except Exception as e:
     return None, str(e)
-
-
-# --- FYERS PIN LOGIN PANEL ---
-if not st.session_state.fy_token:
-  with st.expander("🔌 Connect FYERS (PIN Login)", expanded=True):
-    user_pin = st.text_input(
-        "तुमचा ४-अंकी FYERS PIN टाका", type="password", max_chars=4
-    )
-    if st.button("✅ Login with PIN", type="primary", use_container_width=True):
-      if len(user_pin) == 4 and user_pin.isdigit():
-        with st.spinner("FYERS कनेक्ट होत आहे..."):
-          token, err = login_with_pin(user_pin)
-          if token:
-            st.session_state.fy_token = token
-            st.success("FYERS Connected!")
-            st.rerun()
-          else:
-            st.error(err)
-      else:
-        st.warning("कृपया बरोबर ४-अंकी PIN टाका.")
