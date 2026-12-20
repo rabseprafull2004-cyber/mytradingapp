@@ -123,6 +123,22 @@ def render_4otm(spot, lot_size, ce_strikes, pe_strikes, ltp_map):
                 st.session_state.pos.clear()
                 st.rerun(scope="fragment")
 
+def update_positions(ltp_map):
+    for p in list(st.session_state.pos):
+        if p["index"] == idx:
+            p["ltp"] = ltp_map.get((p["strike"], p["opt_type"]), p["ltp"])
+        cs = st.session_state.spots[p["index"]]
+        if p.get("tsl") and p.get("sl") is not None:
+            sv = 20.0 if p["index"] == "NIFTY" else 50.0
+            if p["opt_type"] == "CE" and (cs - sv) > p["sl"]:
+                p["sl"] = round(cs - sv, 1)
+            elif p["opt_type"] == "PE" and (cs + sv) < p["sl"]:
+                p["sl"] = round(cs + sv, 1)
+        hr = "SL HIT" if (p.get("sl") is not None and ((p["opt_type"] == "CE" and cs <= p["sl"]) or (p["opt_type"] == "PE" and cs >= p["sl"]))) else ("TARGET HIT" if (p.get("tgt") is not None and ((p["opt_type"] == "CE" and cs >= p["tgt"]) or (p["opt_type"] == "PE" and cs <= p["tgt"]))) else None)
+        if hr:
+            exit_pos(p, hr)
+            st.session_state.pos.remove(p)
+
 @st.fragment(run_every="2s")
 def live_trading_panel():
     if broker.is_connected():
@@ -152,19 +168,3 @@ def live_trading_panel():
     ltp_map = {}
     if broker.is_connected():
         try:
-            ltp_map = broker.get_bulk_option_ltps(idx, spot, pairs)
-        except Exception:
-            ltp_map = {}
-    for i, (s, t) in enumerate(pairs):
-        ltp_map.setdefault((s, t), round(max(15.0, 120.0 - (i % 4) * 18.0), 2))
-
-    for p in list(st.session_state.pos):
-        if p["index"] == idx:
-            p["ltp"] = ltp_map.get((p["strike"], p["opt_type"]), p["ltp"])
-        cs = st.session_state.spots[p["index"]]
-        if p.get("tsl") and p.get("sl") is not None:
-            sv = 20.0 if p["index"] == "NIFTY" else 50.0
-            if p["opt_type"] == "CE" and (cs - sv) > p["sl"]:
-                p["sl"] = round(cs - sv, 1)
-            elif p["opt_type"] == "PE" and (cs + sv) < p["sl"]:
-                p["sl"] = round(cs + sv, 1)
