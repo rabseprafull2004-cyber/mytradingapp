@@ -5,3 +5,5 @@ streamlit-lightweight-charts
 streamlit-autorefresh
 plotly
 fyers-apiv3
+pyotp
+requests
