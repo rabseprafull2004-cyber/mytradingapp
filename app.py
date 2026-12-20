@@ -1,6 +1,9 @@
+import base64
+import hashlib
 from urllib.parse import parse_qs, urlparse
 from broker_api import BrokerConnector
-from fyers_apiv3 import fyersModel
+import pyotp
+import requests
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 from views import render_charts_and_orders
@@ -11,22 +14,15 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-# Streamlit Secrets मधून Keys आपोआप घेणे
-sec_cid = (
-    st.secrets.get("FYERS_CLIENT_ID", "").strip()
-    if "FYERS_CLIENT_ID" in st.secrets
-    else ""
-)
-sec_key = (
-    st.secrets.get("FYERS_SECRET_ID", "").strip()
-    if "FYERS_SECRET_ID" in st.secrets
-    else ""
-)
+APP_ID = st.secrets.get("FYERS_APP_ID", "").strip()
+SECRET_ID = st.secrets.get("FYERS_SECRET_ID", "").strip()
+USER_ID = st.secrets.get("FYERS_CLIENT_ID", "").strip()
+TOTP_KEY = st.secrets.get("FYERS_TOTP_KEY", "").strip().replace(" ", "")
+REDIRECT_URI = "https://google.com"
 
 defaults = {
     "fy_token": None,
-    "fy_client_id": sec_cid,
-    "fy_secret": sec_key,
+    "fy_client_id": APP_ID,
     "mode": "PAPER",
     "idx": "NIFTY",
     "tab": "CHARTS",
@@ -40,53 +36,108 @@ for k, v in defaults.items():
 
 st_autorefresh(interval=2000, key="live_tick")
 
-# OFFICIAL FYERS LOGIN PANEL
+def login_with_pin(pin):
+  try:
+    u1 = "https://fyers.in"
+    u2 = "https://fyers.in"
+    u3 = "https://fyers.in"
+    u4 = "https://fyers.in"
+    u5 = "https://fyers.in"
+
+    hdrs = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        ),
+        "Content-Type": "application/json",
+    }
+
+    r1 = requests.post(
+        u1,
+        headers=hdrs,
+        json={
+            "fy_id": base64.b64encode(USER_ID.encode()).decode(),
+            "app_id": "2",
+        },
+    ).json()
+    if "request_key" not in r1:
+      return None, f"User ID Error: {r1.get('message', r1)}"
+
+    otp = pyotp.TOTP(TOTP_KEY).now()
+    r2 = requests.post(
+        u2,
+        headers=hdrs,
+        json={"request_key": r1["request_key"], "otp": str(otp)},
+    ).json()
+    if "request_key" not in r2:
+      return None, f"TOTP Error: {r2.get('message', r2)}"
+
+    r3 = requests.post(
+        u3,
+        headers=hdrs,
+        json={
+            "request_key": r2["request_key"],
+            "identity_type": "pin",
+            "identifier": base64.b64encode(str(pin).encode()).decode(),
+        },
+    ).json()
+    if "data" not in r3 or "access_token" not in r3["data"]:
+      return None, f"PIN Error: {r3.get('message', 'चुकीचा PIN')}"
+
+    app_prefix, app_type = APP_ID.split("-")
+    auth_hdrs = {**hdrs, "authorization": f"Bearer {r3['data']['access_token']}"}
+    payload = {
+        "fyers_id": USER_ID,
+        "app_id": app_prefix,
+        "redirect_uri": REDIRECT_URI,
+        "appType": app_type,
+        "code_challenge": "",
+        "state": "sample",
+        "scope": "",
+        "nonce": "",
+        "response_type": "code",
+        "create_cookie": True,
+    }
+    r4 = requests.post(u4, headers=auth_hdrs, json=payload).json()
+    if "Url" not in r4:
+      return None, f"Token URL Error: {r4.get('message', r4)}"
+
+    auth_code = parse_qs(urlparse(r4["Url"]).query)["auth_code"][0]
+
+    app_hash = hashlib.sha256(f"{APP_ID}:{SECRET_ID}".encode()).hexdigest()
+    r5 = requests.post(
+        u5,
+        headers=hdrs,
+        json={
+            "grant_type": "authorization_code",
+            "appIdHash": app_hash,
+            "code": auth_code,
+        },
+    ).json()
+
+    if r5.get("access_token"):
+      st.session_state.fy_client_id = APP_ID
+      return r5["access_token"], None
+    return None, f"Final Error: {r5.get('message', r5)}"
+  except Exception as e:
+    return None, str(e)
+
 if not st.session_state.fy_token:
-  with st.expander("🔌 Connect FYERS API", expanded=True):
-    cid = st.text_input(
-        "Fyers App ID", value=st.session_state.fy_client_id
-    ).strip()
-    sec = st.text_input(
-        "Fyers Secret ID", type="password", value=st.session_state.fy_secret
-    ).strip()
-
-    st.session_state.fy_client_id = cid
-    st.session_state.fy_secret = sec
-
-    REDIRECT_URI = "https://google.com"
-
-    if cid and sec:
-      session = fyersModel.SessionModel(
-          client_id=cid,
-          secret_key=sec,
-          redirect_uri=REDIRECT_URI,
-          response_type="code",
-          grant_type="authorization_code",
-      )
-      auth_url = session.generate_authcode()
-      st.markdown(f"👉 **[1. Login with FYERS]({auth_url})**")
-      redirect_resp = st.text_input(
-          "2. Login नंतर Google च्या Address Bar मधील पूर्ण URL येथे पेस्ट कर"
-      ).strip()
-
-      if st.button("✅ Connect FYERS", type="primary", use_container_width=True):
-        parsed = urlparse(redirect_resp)
-        params = parse_qs(parsed.query)
-        codes = params.get("auth_code", [])
-        if codes:
-          try:
-            session.set_token(codes[0])
-            resp = session.generate_token()
-            if resp.get("access_token"):
-              st.session_state.fy_token = resp["access_token"]
-              st.success("FYERS Connected!")
-              st.rerun()
-            else:
-              st.error(f"FYERS Error: {resp}")
-          except Exception as e:
-            st.error(f"Login Error: {e}")
-        else:
-          st.error("URL मध्ये auth_code सापडला नाही. पूर्ण URL पेस्ट कर.")
+  with st.expander("🔌 Connect FYERS (PIN Login)", expanded=True):
+    user_pin = st.text_input(
+        "तुमचा ४-अंकी FYERS PIN टाका", type="password", max_chars=4
+    )
+    if st.button("✅ Login with PIN", type="primary", use_container_width=True):
+      if len(user_pin) == 4 and user_pin.isdigit():
+        with st.spinner("FYERS कनेक्ट होत आहे..."):
+          token, err = login_with_pin(user_pin)
+          if token:
+            st.session_state.fy_token = token
+            st.success("FYERS Connected!")
+            st.rerun()
+          else:
+            st.error(err)
+      else:
+        st.warning("कृपया बरोबर ४-अंकी PIN टाका.")
 else:
   c_top1, c_top2 = st.columns([3, 1])
   c_top1.success("🟢 FYERS Live Connected")
@@ -232,6 +283,7 @@ if t1.button(
 ):
   st.session_state.tab = "CHARTS"
   st.rerun()
+
 if t2.button(
     f"📋 ORDERS ({len(st.session_state.pos)})",
     use_container_width=True,
