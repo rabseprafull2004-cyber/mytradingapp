@@ -11,66 +11,107 @@ st.set_page_config(
 )
 
 st.markdown("""<style>
-.stApp, [data-testid="stAppViewContainer"] { background-color: #0b0e11 !important; color: #f0f6fc !important; }
-.block-container { padding-top: 0.4rem !important; padding-bottom: 5rem !important; max-width: 400px !important; margin: auto; }
-header[data-testid="stHeader"], footer, #MainMenu, [data-testid="stStatusWidget"] { visibility: hidden; height: 0%; }
+.stApp, [data-testid="stAppViewContainer"] {
+    background-color: #0b0e11 !important;
+    color: #f0f6fc !important;
+}
+.block-container {
+    padding-top: 0.4rem !important;
+    padding-bottom: 5rem !important;
+    max-width: 400px !important;
+    margin: auto;
+}
+header[data-testid="stHeader"], footer, #MainMenu, [data-testid="stStatusWidget"] {
+    visibility: hidden;
+    height: 0%;
+}
 div[data-testid="stVerticalBlock"] > div { gap: 0.35rem; }
 
+/* Cards */
 div[data-testid="stVerticalBlockBorderWrapper"] {
-  background-color: #12161f !important;
-  border: 1px solid #21262d !important;
-  border-radius: 10px !important;
-  padding: 0.45rem 0.55rem !important;
+    background-color: #12161f !important;
+    border: 1px solid #21262d !important;
+    border-radius: 10px !important;
+    padding: 0.45rem 0.55rem !important;
+    color: #f0f6fc !important;
 }
 
+/* All markdown text visible */
+[data-testid="stMarkdownContainer"] p,
+[data-testid="stMarkdownContainer"] span,
+[data-testid="stMarkdownContainer"] div,
+[data-testid="stMarkdownContainer"] b {
+    color: #f0f6fc !important;
+}
+
+/* Primary green button */
 button[kind="primary"] {
-  background-color: #00c087 !important;
-  border: 1px solid #00c087 !important;
-  color: #041d15 !important;
-  font-weight: 800 !important;
-  border-radius: 6px !important;
-  min-height: 28px !important;
-  font-size: 0.72rem !important;
-  padding: 0.15rem 0.5rem !important;
+    background-color: #00c087 !important;
+    border: 1px solid #00c087 !important;
+    color: #041d15 !important;
+    font-weight: 800 !important;
+    border-radius: 6px !important;
+    min-height: 28px !important;
+    font-size: 0.72rem !important;
+    padding: 0.15rem 0.5rem !important;
 }
 
+button[kind="primary"] p, button[kind="primary"] div {
+    color: #041d15 !important;
+}
+
+/* Secondary dark button */
 button[kind="secondary"] {
-  background-color: #1c2128 !important;
-  border: 1px solid #30363d !important;
-  color: #ffffff !important;
-  font-weight: 700 !important;
-  border-radius: 6px !important;
-  min-height: 28px !important;
-  font-size: 0.72rem !important;
-  padding: 0.15rem 0.5rem !important;
+    background-color: #1c2128 !important;
+    border: 1px solid #30363d !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+    border-radius: 6px !important;
+    min-height: 28px !important;
+    font-size: 0.72rem !important;
+    padding: 0.15rem 0.5rem !important;
 }
 
+button[kind="secondary"] p, button[kind="secondary"] div {
+    color: #ffffff !important;
+}
+
+/* Red buttons inside cards */
 div[data-testid="stVerticalBlockBorderWrapper"] button[kind="secondary"] {
-  background-color: #f6465d !important;
-  border-color: #f6465d !important;
-  color: #ffffff !important;
-  font-weight: 800 !important;
+    background-color: #f6465d !important;
+    border-color: #f6465d !important;
+    color: #ffffff !important;
+    font-weight: 800 !important;
 }
 
+/* Input box */
+input[type="text"] {
+    background-color: #0d1117 !important;
+    color: #f0f6fc !important;
+    border: 1px solid #30363d !important;
+}
+
+/* Selectbox */
 div[data-baseweb="select"] > div {
-  background-color: #1c2128 !important;
-  border: 1px solid #30363d !important;
-  color: #f0f6fc !important;
-  font-size: 0.66rem !important;
-  min-height: 25px !important;
+    background-color: #1c2128 !important;
+    border: 1px solid #30363d !important;
+    color: #f0f6fc !important;
+    font-size: 0.66rem !important;
+    min-height: 25px !important;
 }
 
+/* Bottom Nav Fixed */
 div[data-testid="stHorizontalBlock"]:last-of-type {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  max-width: 400px;
-  margin: auto;
-  background: #0d1117;
-  padding: 6px 10px 10px 10px;
-  border-top: 1px solid #21262d;
-  z-index: 999;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    max-width: 400px;
+    margin: auto;
+    background: #0d1117;
+    padding: 6px 10px 10px 10px;
+    border-top: 1px solid #21262d;
+    z-index: 9999;
 }
 </style>""", unsafe_allow_html=True)
 
@@ -91,8 +132,8 @@ DEFAULTS = {
 for k, v in DEFAULTS.items():
     st.session_state.setdefault(k, v)
 
-if not st.session_state.fy_token:
-    with st.expander("🔌 Connect FYERS API", expanded=True):
+with st.expander("🔌 FYERS API Login (Optional - PAPER मोड आधीच चालू आहे)", expanded=False):
+    if not st.session_state.fy_token:
         if APP_ID and SECRET_ID:
             session = fyersModel.SessionModel(
                 client_id=APP_ID,
@@ -117,13 +158,13 @@ if not st.session_state.fy_token:
                 else:
                     st.error("auth_code सापडला नाही.")
         else:
-            st.warning("FYERS_APP_ID / FYERS_SECRET_ID secrets मध्ये सेट कर.")
-else:
-    c1, c2 = st.columns([3, 1])
-    c1.caption("🟢 **FYERS Live Connected**")
-    if c2.button("Logout", use_container_width=True):
-        st.session_state.fy_token = None
-        st.rerun()
+            st.caption("Secrets मध्ये FYERS_APP_ID सेट केल्यावर येथून लॉगिन करता येईल.")
+    else:
+        c1, c2 = st.columns([3, 1])
+        c1.caption("🟢 **FYERS Live Connected**")
+        if c2.button("Logout", use_container_width=True):
+            st.session_state.fy_token = None
+            st.rerun()
 
 broker = BrokerConnector(
     mode=st.session_state.mode,
