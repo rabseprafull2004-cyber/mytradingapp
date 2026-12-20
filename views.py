@@ -81,6 +81,7 @@ draw();
 </script>
 """
 
+
 def _charts_view(broker, idx, spots):
     st.session_state.setdefault("tf", "1m")
     tf_map = {"1m": "1", "3m": "3", "5m": "5", "15m": "15"}
@@ -186,7 +187,10 @@ def _orders_view(broker):
                     st.session_state.pos.remove(x)
             st.rerun()
 
-    st.markdown(f"<div style='font-size:0.72rem;color:#8b949e;font-weight:700;margin-top:4px;'>OPEN POSITIONS ({len(st.session_state.pos)})</div>", unsafe_allow_html=True)
+    st.markdown(
+        f"<div style='font-size:0.72rem;color:#8b949e;font-weight:700;margin-top:4px;'>OPEN POSITIONS ({len(st.session_state.pos)})</div>",
+        unsafe_allow_html=True
+    )
     if st.session_state.pos:
         for i, p in enumerate(list(st.session_state.pos)):
             pnl = round((p["ltp"] - p["entry_price"]) * p["qty"], 2)
