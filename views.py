@@ -4,50 +4,96 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 CHART_HTML = """
-<div style="width:100%;height:330px;background:#0d1117;border-radius:10px;border:1px solid #262c36;overflow:hidden;">
-<canvas id="c" width="400" height="330" style="width:100%;height:330px;display:block;touch-action:none;"></canvas>
+<div style="width:100%;height:310px;background:#0d1117;border-radius:10px;border:1px solid #262c36;overflow:hidden;">
+<canvas id="c" width="400" height="310" style="width:100%;height:310px;display:block;touch-action:none;"></canvas>
 </div>
 <script>
 const cv=document.getElementById('c'),ctx=cv.getContext('2d'),cd=__CANDLES__,sp=__SPOT__,sym="__POS_SYM__";
 let ev=__ENTRY__,sv=__SL__,tv=__TGT__,dr=null;
 let ap=cd.flatMap(x=>[x.h,x.l]);if(ev!==null)ap.push(ev);if(sv!==null)ap.push(sv);if(tv!==null)ap.push(tv);
-const minP=Math.min(...ap)-__PAD__,maxP=Math.max(...ap)+__PAD__,W=400,H=330,rm=58;
+const minP=Math.min(...ap)-__PAD__,maxP=Math.max(...ap)+__PAD__,W=400,H=310,rm=54;
 const p2y=p=>H-((p-minP)/(maxP-minP))*H,y2p=y=>Math.round((minP+((H-y)/H)*(maxP-minP))*10)/10;
+
 function tag(p,col,bg,lt,rt,dsh){
-if(p===null)return;const y=Math.max(14,Math.min(H-14,p2y(p)));ctx.save();ctx.strokeStyle=col;ctx.lineWidth=1.2;
-if(dsh)ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W-rm,y);ctx.stroke();ctx.setLineDash([]);
-ctx.font='bold 10px sans-serif';const lw=ctx.measureText(lt).width+12;ctx.fillStyle=bg;ctx.fillRect(6,y-10,lw,20);
-ctx.strokeStyle=col;ctx.strokeRect(6,y-10,lw,20);ctx.fillStyle='#fff';ctx.fillText(lt,12,y+3.5);
-const rw=ctx.measureText(rt).width+10,rx=W-rm-rw-4;ctx.fillStyle='#161b22';ctx.fillRect(rx,y-9,rw,18);
-ctx.strokeStyle='#30363d';ctx.strokeRect(rx,y-9,rw,18);ctx.fillStyle='#c9d1d9';ctx.fillText(rt,rx+5,y+3);
-ctx.fillStyle=col;ctx.fillRect(W-rm,y-9,rm,18);ctx.fillStyle='#fff';ctx.font='bold 9.5px sans-serif';
-ctx.fillText(p.toFixed(1),W-rm+4,y+3);ctx.restore();
+  if(p===null)return;
+  const y=Math.max(16,Math.min(H-16,p2y(p)));
+  ctx.save();ctx.strokeStyle=col;ctx.lineWidth=1.2;
+  if(dsh)ctx.setLineDash([3,3]);
+  ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W-rm,y);ctx.stroke();ctx.setLineDash([]);
+  ctx.font='bold 9.5px sans-serif';
+  const lw=ctx.measureText(lt).width+14;
+  ctx.fillStyle=bg;ctx.fillRect(4,y-10,lw,20);
+  ctx.strokeStyle=col;ctx.strokeRect(4,y-10,lw,20);
+  ctx.fillStyle='#fff';ctx.fillText(lt,10,y+3.5);
+  if(rt){
+    const rw=ctx.measureText(rt).width+12,rx=W-rm-rw-4;
+    ctx.fillStyle='#161b22';ctx.fillRect(rx,y-9,rw,18);
+    ctx.strokeStyle='#30363d';ctx.strokeRect(rx,y-9,rw,18);
+    ctx.fillStyle='#c9d1d9';ctx.fillText(rt,rx+6,y+3);
+  }
+  ctx.fillStyle=col;ctx.fillRect(W-rm,y-9,rm,18);
+  ctx.fillStyle='#fff';ctx.font='bold 9px sans-serif';
+  ctx.fillText(p.toFixed(0),W-rm+4,y+3);
+  ctx.restore();
 }
+
 function draw(){
-ctx.clearRect(0,0,W,H);ctx.strokeStyle='#161b22';
-for(let i=1;i<6;i++){let gy=(H/6)*i;ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(W-rm,gy);ctx.stroke();ctx.fillStyle='#6e7681';ctx.font='9px sans-serif';ctx.fillText(y2p(gy).toFixed(0),W-rm+5,gy+3);}
-const cw=(W-rm-12)/cd.length;
-cd.forEach((c,i)=>{const x=6+i*cw+cw/2,col=c.c>=c.o?'#00c087':'#f6465d';ctx.strokeStyle=col;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x,p2y(c.h));ctx.lineTo(x,p2y(c.l));ctx.stroke();const t=p2y(Math.max(c.o,c.c)),b=p2y(Math.min(c.o,c.c));ctx.fillRect(x-cw*0.34,t,cw*0.68,Math.max(2,b-t));});
-const sy=p2y(sp);ctx.save();ctx.strokeStyle='#484f58';ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(0,sy);ctx.lineTo(W-rm,sy);ctx.stroke();ctx.fillStyle='#30363d';ctx.fillRect(W-rm,sy-9,rm,18);ctx.fillStyle='#fff';ctx.font='bold 9.5px sans-serif';ctx.fillText(sp.toFixed(1),W-rm+4,sy+3);ctx.restore();
-if(ev!==null)tag(ev,'#1f6feb','#0d2d62',`ENTRY: ${ev.toLocaleString()} | ${sym}`,'⊗ Exit',false);
-if(tv!==null)tag(tv,'#00c087','#0a362a',`TARGET: ${tv.toLocaleString()}`,'◇ Drag',true);
-if(sv!==null)tag(sv,'#f6465d','#3d141c',`SL: ${sv.toLocaleString()}`,'◇ Drag',true);
+  ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle='#161b22';ctx.lineWidth=1;
+  for(let i=1;i<6;i++){
+    let gy=(H/6)*i;ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(W-rm,gy);ctx.stroke();
+    ctx.fillStyle='#6e7681';ctx.font='8.5px sans-serif';ctx.fillText(y2p(gy).toFixed(0),W-rm+4,gy+3);
+  }
+  const cw=(W-rm-10)/cd.length;
+  cd.forEach((c,i)=>{
+    const x=5+i*cw+cw/2,col=c.c>=c.o?'#00c087':'#f6465d';
+    ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=1.1;
+    ctx.beginPath();ctx.moveTo(x,p2y(c.h));ctx.lineTo(x,p2y(c.l));ctx.stroke();
+    const t=p2y(Math.max(c.o,c.c)),b=p2y(Math.min(c.o,c.c));
+    ctx.fillRect(x-cw*0.34,t,cw*0.68,Math.max(2,b-t));
+  });
+  const sy=p2y(sp);
+  ctx.save();ctx.strokeStyle='#484f58';ctx.setLineDash([4,4]);
+  ctx.beginPath();ctx.moveTo(0,sy);ctx.lineTo(W-rm,sy);ctx.stroke();
+  ctx.fillStyle='#30363d';ctx.fillRect(W-rm,sy-9,rm,18);
+  ctx.fillStyle='#fff';ctx.font='bold 9px sans-serif';ctx.fillText(sp.toFixed(0),W-rm+4,sy+3);
+  ctx.restore();
+
+  if(ev!==null)tag(ev,'#1f6feb','#0d2d62',`ENTRY: ${ev.toLocaleString()} | ${sym}`,'⊗ Exit',false);
+  if(tv!==null)tag(tv,'#00c087','#0a362a',`TARGET: ${tv.toLocaleString()}`,'◇ Drag',true);
+  if(sv!==null)tag(sv,'#f6465d','#3d141c',`SL: ${sv.toLocaleString()}`,'◇ Drag',true);
 }
-cv.onpointerdown=e=>{const y=(e.clientY-cv.getBoundingClientRect().top)*(H/cv.getBoundingClientRect().height);if(sv!==null&&Math.abs(y-p2y(sv))<22)dr='SL';else if(tv!==null&&Math.abs(y-p2y(tv))<22)dr='TGT';};
-cv.onpointermove=e=>{if(!dr)return;const y=(e.clientY-cv.getBoundingClientRect().top)*(H/cv.getBoundingClientRect().height);if(dr==='SL')sv=y2p(y);if(dr==='TGT')tv=y2p(y);draw();};
-window.onpointerup=()=>{dr=null;};draw();
+
+cv.onpointerdown=e=>{
+  const y=(e.clientY-cv.getBoundingClientRect().top)*(H/cv.getBoundingClientRect().height);
+  if(sv!==null&&Math.abs(y-p2y(sv))<22)dr='SL';
+  else if(tv!==null&&Math.abs(y-p2y(tv))<22)dr='TGT';
+};
+cv.onpointermove=e=>{
+  if(!dr)return;
+  const y=(e.clientY-cv.getBoundingClientRect().top)*(H/cv.getBoundingClientRect().height);
+  if(dr==='SL')sv=y2p(y);
+  if(dr==='TGT')tv=y2p(y);
+  draw();
+};
+cv.onpointerup=()=>{dr=null;};
+draw();
 </script>
 """
 
 def _charts_view(broker, idx, spots):
     st.session_state.setdefault("tf", "1m")
     tf_map = {"1m": "1", "3m": "3", "5m": "5", "15m": "15"}
-    cols = st.columns([1, 1, 1, 1, 2.2])
-    for col, lbl in zip(cols[:4], ["1m", "3m", "5m", "15m"]):
-        if col.button(lbl, key=f"tf_{lbl}", use_container_width=True, type="primary" if st.session_state.tf == lbl else "secondary"):
+
+    # Timeframe row
+    cols = st.columns([1, 1, 1, 1])
+    for col, lbl in zip(cols, ["1m", "3m", "5m", "15m"]):
+        if col.button(
+            lbl, key=f"tf_{lbl}", use_container_width=True,
+            type="primary" if st.session_state.tf == lbl else "secondary"
+        ):
             st.session_state.tf = lbl
             st.rerun()
-    cols[4].caption(f"🕯️ **{idx} ({st.session_state.tf})**")
 
     candles = []
     if broker.is_connected():
@@ -66,7 +112,10 @@ def _charts_view(broker, idx, spots):
         op[0] = cl[0] - 3
         hi = np.maximum(op, cl) + np.abs(np.random.normal(2, 3 * m, 36))
         lo = np.minimum(op, cl) - np.abs(np.random.normal(2, 3 * m, 36))
-        candles = [{"o": round(float(o), 2), "h": round(float(h), 2), "l": round(float(l), 2), "c": round(float(c), 2)} for o, h, l, c in zip(op, hi, lo, cl)]
+        candles = [
+            {"o": round(float(o), 2), "h": round(float(h), 2), "l": round(float(l), 2), "c": round(float(c), 2)}
+            for o, h, l, c in zip(op, hi, lo, cl)
+        ]
 
     ipos = [p for p in st.session_state.pos if p["index"] == idx]
     ap = ipos[-1] if ipos else None
@@ -77,9 +126,9 @@ def _charts_view(broker, idx, spots):
         .replace("__SL__", str(ap["sl"]) if (ap and ap.get("sl") is not None) else "null")
         .replace("__TGT__", str(ap["tgt"]) if (ap and ap.get("tgt") is not None) else "null")
         .replace("__POS_SYM__", ap["symbol"] if ap else "")
-        .replace("__PAD__", "15" if idx == "NIFTY" else "40")
+        .replace("__PAD__", "18" if idx == "NIFTY" else "45")
     )
-    components.html(html, height=338)
+    components.html(html, height=318)
 
     if not ap:
         st.caption(f"{idx} मध्ये कोणतीही पोझिशन चालू नाही.")
@@ -89,72 +138,102 @@ def _charts_view(broker, idx, spots):
     pnl_str = f":green[**● +₹{pnl:,.2f}**]" if pnl >= 0 else f":red[**● -₹{abs(pnl):,.2f}**]"
     step = 20.0 if idx == "NIFTY" else 50.0
 
+    # SL / Target quick add row
     c1, c2 = st.columns(2)
     with c1:
         if ap.get("sl") is None:
             if st.button("➕ Add SL", key="add_sl", use_container_width=True):
                 ap["sl"] = round(spots[idx] - step if ap["opt_type"] == "CE" else spots[idx] + step, 1)
                 st.rerun()
-        elif st.button("✖ Remove SL", key="del_sl", use_container_width=True):
-            ap["sl"] = None
-            st.rerun()
+        else:
+            if st.button("✖ Remove SL", key="del_sl", use_container_width=True):
+                ap["sl"] = None
+                st.rerun()
     with c2:
         if ap.get("tgt") is None:
             if st.button("➕ Add Target", key="add_tgt", use_container_width=True):
                 ap["tgt"] = round(spots[idx] + step if ap["opt_type"] == "CE" else spots[idx] - step, 1)
                 st.rerun()
-        elif st.button("✖ Remove Target", key="del_tgt", use_container_width=True):
-            ap["tgt"] = None
-            st.rerun()
+        else:
+            if st.button("✖ Remove Target", key="del_tgt", use_container_width=True):
+                ap["tgt"] = None
+                st.rerun()
 
+    # Position footer card
     with st.container(border=True):
-        r1a, r1b = st.columns([2, 1.2])
+        r1a, r1b = st.columns([2.2, 1.3])
         r1a.markdown(f"**{ap['symbol']}**")
         r1b.markdown(pnl_str)
-        r2a, r2b = st.columns([2, 1])
-        ap["tsl"] = r2a.toggle("Trailing SL", value=ap["tsl"], key="ctsl")
+        r2a, r2b = st.columns([2.2, 0.95])
+        ap["tsl"] = r2a.toggle("Trailing SL", value=ap.get("tsl", False), key="ctsl")
         if r2b.button("Exit ⊗", key="cex", type="secondary", use_container_width=True):
-            broker.exit_market_order(ap["order_id"], ap["symbol"], ap["qty"], ap["ltp"], fyers_sym=ap.get("fyers_sym", ""))
-            st.session_state.hist.append({**ap, "exit_price": ap["ltp"], "pnl": pnl, "status": "EXITED"})
-            st.session_state.pos.remove(ap)
-            st.rerun()
+            res = broker.exit_market_order(
+                ap["order_id"], ap["symbol"], ap["qty"], ap["ltp"], fyers_sym=ap.get("fyers_sym", "")
+            )
+            if res.get("status") != "FAILED":
+                st.session_state.hist.append({**ap, "exit_price": ap["ltp"], "pnl": pnl, "status": "EXITED"})
+                st.session_state.pos.remove(ap)
+                st.rerun()
+            else:
+                st.toast(f"Exit failed: {res.get('message')}", icon="⚠️")
+
 
 def _orders_view(broker):
-    if st.session_state.pos and st.button("🚨 EXIT ALL POSITIONS (Market)", type="secondary", use_container_width=True):
-        for x in list(st.session_state.pos):
-            xp = round((x["ltp"] - x["entry_price"]) * x["qty"], 2)
-            broker.exit_market_order(x["order_id"], x["symbol"], x["qty"], x["ltp"], fyers_sym=x.get("fyers_sym", ""))
-            st.session_state.hist.append({**x, "exit_price": x["ltp"], "pnl": xp, "status": "EXIT ALL"})
-        st.session_state.pos.clear()
-        st.rerun()
+    if st.session_state.pos:
+        if st.button("🚨 EXIT ALL POSITIONS (Market)", type="secondary", use_container_width=True):
+            for x in list(st.session_state.pos):
+                xp = round((x["ltp"] - x["entry_price"]) * x["qty"], 2)
+                res = broker.exit_market_order(
+                    x["order_id"], x["symbol"], x["qty"], x["ltp"], fyers_sym=x.get("fyers_sym", "")
+                )
+                if res.get("status") != "FAILED":
+                    st.session_state.hist.append({**x, "exit_price": x["ltp"], "pnl": xp, "status": "EXIT ALL"})
+                    st.session_state.pos.remove(x)
+            st.rerun()
 
-    st.caption(f"**OPEN POSITIONS ({len(st.session_state.pos)})**")
+    st.markdown(f"**OPEN POSITIONS ({len(st.session_state.pos)})**")
     if st.session_state.pos:
         for i, p in enumerate(list(st.session_state.pos)):
             pnl = round((p["ltp"] - p["entry_price"]) * p["qty"], 2)
             pt = f":green[**● +₹{pnl:,.2f}**]" if pnl >= 0 else f":red[**● -₹{abs(pnl):,.2f}**]"
             with st.container(border=True):
-                cl, cr = st.columns([2.4, 0.9])
-                cl.markdown(f"**{p['symbol']}**  \nQty: {p['qty']} | Buy: ₹{p['entry_price']:.2f} | LTP: ₹{p['ltp']:.2f}  \nP&L: {pt}")
+                cl, cr = st.columns([2.4, 0.85])
+                cl.markdown(
+                    f"**{p['symbol']}**  \n"
+                    f"<span style='font-size:0.75rem;color:#8b949e;'>Qty: {p['qty']} | Buy: ₹{p['entry_price']:.2f} | LTP: ₹{p['ltp']:.2f}</span>  \n"
+                    f"P&L: {pt}",
+                    unsafe_allow_html=True
+                )
                 if cr.button("Exit", key=f"ord_ex_{i}", type="secondary", use_container_width=True):
-                    broker.exit_market_order(p["order_id"], p["symbol"], p["qty"], p["ltp"], fyers_sym=p.get("fyers_sym", ""))
-                    st.session_state.hist.append({**p, "exit_price": p["ltp"], "pnl": pnl, "status": "EXITED"})
-                    st.session_state.pos.remove(p)
-                    st.rerun()
+                    res = broker.exit_market_order(
+                        p["order_id"], p["symbol"], p["qty"], p["ltp"], fyers_sym=p.get("fyers_sym", "")
+                    )
+                    if res.get("status") != "FAILED":
+                        st.session_state.hist.append({**p, "exit_price": p["ltp"], "pnl": pnl, "status": "EXITED"})
+                        st.session_state.pos.remove(p)
+                        st.rerun()
     else:
         st.caption("सध्या कोणतीही ओपन पोझिशन नाही.")
 
-    st.caption("**ORDER HISTORY (Today)**")
+    st.markdown("**ORDER HISTORY (Today)**")
     if st.session_state.hist:
         for h in reversed(st.session_state.hist):
             hp = h["pnl"]
             ht = f":green[**● +₹{hp:,.2f}**]" if hp >= 0 else f":red[**● -₹{abs(hp):,.2f}**]"
+            st_val = h.get('status', 'EXITED')
             with st.container(border=True):
-                hl, hr = st.columns([2, 1.3])
-                hl.markdown(f"**{h['symbol']}**  \nQty: {h['qty']}")
-                hr.markdown(f"{ht}  \n`{h.get('status', 'EXITED')}`")
+                hl, hr = st.columns([2.1, 1.2])
+                hl.markdown(
+                    f"**{h['symbol']}**  \n<span style='font-size:0.75rem;color:#8b949e;'>Qty: {h['qty']}</span>",
+                    unsafe_allow_html=True
+                )
+                hr.markdown(
+                    f"{ht}  \n<span style='font-size:0.68rem;background:#1c2128;padding:2px 6px;border-radius:4px;border:1px solid #30363d;color:#8b949e;'>{st_val}</span>",
+                    unsafe_allow_html=True
+                )
     else:
         st.caption("आजच्या ऑर्डर हिस्ट्रीमध्ये अजून कोणताही ट्रेड नाही.")
+
 
 def render_charts_and_orders(broker, idx, spots):
     if st.session_state.tab == "CHARTS":
