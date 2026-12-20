@@ -4,7 +4,11 @@ from fyers_apiv3 import fyersModel
 from broker_api import BrokerConnector
 from views import render_charts_and_orders
 
-st.set_page_config(page_title="4-OTM Scalper Pro", layout="centered", initial_sidebar_state="collapsed")
+st.set_page_config(
+    page_title="4-OTM Scalper Pro",
+    layout="centered",
+    initial_sidebar_state="collapsed",
+)
 
 st.markdown("""
 <style>
@@ -27,13 +31,29 @@ APP_ID = st.secrets.get("FYERS_APP_ID", "").strip()
 SECRET_ID = st.secrets.get("FYERS_SECRET_ID", "").strip()
 REDIRECT_URI = "https://google.com"
 
-for k, v in {"fy_token": None, "fy_client_id": APP_ID, "mode": "PAPER", "idx": "NIFTY", "tab": "4-OTM", "lots": 1, "spots": {"NIFTY": 25728.55, "SENSEX": 83654.40}, "pos": [], "hist": []}.items():
+for k, v in {
+    "fy_token": None,
+    "fy_client_id": APP_ID,
+    "mode": "PAPER",
+    "idx": "NIFTY",
+    "tab": "4-OTM",
+    "lots": 1,
+    "spots": {"NIFTY": 25728.55, "SENSEX": 83654.40},
+    "pos": [],
+    "hist": [],
+}.items():
     st.session_state.setdefault(k, v)
 
 if not st.session_state.fy_token:
     with st.expander("🔌 Connect FYERS API", expanded=True):
         if APP_ID and SECRET_ID:
-            session = fyersModel.SessionModel(client_id=APP_ID, secret_key=SECRET_ID, redirect_uri=REDIRECT_URI, response_type="code", grant_type="authorization_code")
+            session = fyersModel.SessionModel(
+                client_id=APP_ID,
+                secret_key=SECRET_ID,
+                redirect_uri=REDIRECT_URI,
+                response_type="code",
+                grant_type="authorization_code",
+            )
             st.markdown(f"👉 **[1. Login with FYERS]({session.generate_authcode()})**")
             r_url = st.text_input("2. Login नंतर Google च्या Address Bar मधील पूर्ण URL येथे पेस्ट कर").strip()
             if st.button("✅ Connect FYERS", type="primary", use_container_width=True):
@@ -61,21 +81,32 @@ else:
         st.session_state.fy_token = None
         st.rerun()
 
-broker = BrokerConnector(mode=st.session_state.mode, client_id=st.session_state.fy_client_id, access_token=st.session_state.fy_token)
+broker = BrokerConnector(
+    mode=st.session_state.mode,
+    client_id=st.session_state.fy_client_id,
+    access_token=st.session_state.fy_token,
+)
+
 idx = st.session_state.idx
 expiry = broker.get_current_expiry(idx)
 
 h1, h2 = st.columns([2.1, 1.3])
 h1.markdown(f"### {st.session_state.tab}")
 h1.caption(f"Current Expiry: **{expiry}**")
-st.session_state.mode = h2.selectbox("Mode", ["PAPER", "REAL"], index=0 if st.session_state.mode == "PAPER" else 1, label_visibility="collapsed")
+st.session_state.mode = h2.selectbox(
+    "Mode",
+    ["PAPER", "REAL"],
+    index=0 if st.session_state.mode == "PAPER" else 1,
+    label_visibility="collapsed",
+)
 
 @st.fragment(run_every="2s")
 def live_trading_panel():
     if broker.is_connected():
         st.session_state.spots = broker.get_next_spot_prices(st.session_state.spots)
     spot = st.session_state.spots[idx]
-    ns, ss = st.session_state.spots["NIFTY"], st.session_state.spots["SENSEX"]
+    ns = st.session_state.spots["NIFTY"]
+    ss = st.session_state.spots["SENSEX"]
 
     with st.container(border=True):
         i1, i2 = st.columns(2)
