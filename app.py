@@ -5,6 +5,12 @@ import pyotp
 import requests
 import streamlit as st
 
+if "fy_token" not in st.session_state:
+  st.session_state.fy_token = None
+if "fy_client_id" not in st.session_state:
+  st.session_state.fy_client_id = ""
+
+
 def login_with_pin(pin):
   try:
     cid = st.secrets["FYERS_CLIENT_ID"].strip()
@@ -82,6 +88,7 @@ def login_with_pin(pin):
     return None, f"Final Token Error: {r5}"
   except Exception as e:
     return None, str(e)
+
 
 # --- FYERS PIN LOGIN PANEL ---
 if not st.session_state.fy_token:
