@@ -4,7 +4,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 CHART_HTML = """
-<div style="width:100%;height:310px;background:#0d1117;border-radius:10px;border:1px solid #262c36;overflow:hidden;">
+<div style="width:100%;height:310px;background:#0d1117;border-radius:10px;border:1px solid #21262d;overflow:hidden;">
 <canvas id="c" width="400" height="310" style="width:100%;height:310px;display:block;touch-action:none;"></canvas>
 </div>
 <script>
@@ -85,7 +85,6 @@ def _charts_view(broker, idx, spots):
     st.session_state.setdefault("tf", "1m")
     tf_map = {"1m": "1", "3m": "3", "5m": "5", "15m": "15"}
 
-    # Timeframe row
     cols = st.columns([1, 1, 1, 1])
     for col, lbl in zip(cols, ["1m", "3m", "5m", "15m"]):
         if col.button(
@@ -138,7 +137,6 @@ def _charts_view(broker, idx, spots):
     pnl_str = f":green[**● +₹{pnl:,.2f}**]" if pnl >= 0 else f":red[**● -₹{abs(pnl):,.2f}**]"
     step = 20.0 if idx == "NIFTY" else 50.0
 
-    # SL / Target quick add row
     c1, c2 = st.columns(2)
     with c1:
         if ap.get("sl") is None:
@@ -159,7 +157,6 @@ def _charts_view(broker, idx, spots):
                 ap["tgt"] = None
                 st.rerun()
 
-    # Position footer card
     with st.container(border=True):
         r1a, r1b = st.columns([2.2, 1.3])
         r1a.markdown(f"**{ap['symbol']}**")
@@ -174,8 +171,6 @@ def _charts_view(broker, idx, spots):
                 st.session_state.hist.append({**ap, "exit_price": ap["ltp"], "pnl": pnl, "status": "EXITED"})
                 st.session_state.pos.remove(ap)
                 st.rerun()
-            else:
-                st.toast(f"Exit failed: {res.get('message')}", icon="⚠️")
 
 
 def _orders_view(broker):
@@ -191,7 +186,7 @@ def _orders_view(broker):
                     st.session_state.pos.remove(x)
             st.rerun()
 
-    st.markdown(f"**OPEN POSITIONS ({len(st.session_state.pos)})**")
+    st.markdown(f"<div style='font-size:0.72rem;color:#8b949e;font-weight:700;margin-top:4px;'>OPEN POSITIONS ({len(st.session_state.pos)})</div>", unsafe_allow_html=True)
     if st.session_state.pos:
         for i, p in enumerate(list(st.session_state.pos)):
             pnl = round((p["ltp"] - p["entry_price"]) * p["qty"], 2)
@@ -200,7 +195,7 @@ def _orders_view(broker):
                 cl, cr = st.columns([2.4, 0.85])
                 cl.markdown(
                     f"**{p['symbol']}**  \n"
-                    f"<span style='font-size:0.75rem;color:#8b949e;'>Qty: {p['qty']} | Buy: ₹{p['entry_price']:.2f} | LTP: ₹{p['ltp']:.2f}</span>  \n"
+                    f"<span style='font-size:0.72rem;color:#8b949e;'>Qty: {p['qty']} | Buy: ₹{p['entry_price']:.2f} | LTP: ₹{p['ltp']:.2f}</span>  \n"
                     f"P&L: {pt}",
                     unsafe_allow_html=True
                 )
@@ -215,7 +210,7 @@ def _orders_view(broker):
     else:
         st.caption("सध्या कोणतीही ओपन पोझिशन नाही.")
 
-    st.markdown("**ORDER HISTORY (Today)**")
+    st.markdown("<div style='font-size:0.72rem;color:#8b949e;font-weight:700;margin-top:10px;'>ORDER HISTORY (Today)</div>", unsafe_allow_html=True)
     if st.session_state.hist:
         for h in reversed(st.session_state.hist):
             hp = h["pnl"]
@@ -224,11 +219,11 @@ def _orders_view(broker):
             with st.container(border=True):
                 hl, hr = st.columns([2.1, 1.2])
                 hl.markdown(
-                    f"**{h['symbol']}**  \n<span style='font-size:0.75rem;color:#8b949e;'>Qty: {h['qty']}</span>",
+                    f"**{h['symbol']}**  \n<span style='font-size:0.72rem;color:#8b949e;'>Qty: {h['qty']}</span>",
                     unsafe_allow_html=True
                 )
                 hr.markdown(
-                    f"{ht}  \n<span style='font-size:0.68rem;background:#1c2128;padding:2px 6px;border-radius:4px;border:1px solid #30363d;color:#8b949e;'>{st_val}</span>",
+                    f"{ht}  \n<span style='font-size:0.65rem;background:#1c2128;padding:2px 6px;border-radius:4px;border:1px solid #30363d;color:#8b949e;'>{st_val}</span>",
                     unsafe_allow_html=True
                 )
     else:
