@@ -1,6 +1,9 @@
+import base64
+import hashlib
 from urllib.parse import parse_qs, urlparse
 from broker_api import BrokerConnector
-from fyers_apiv3 import fyersModel
+import pyotp
+import requests
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 from views import render_charts_and_orders
@@ -13,6 +16,7 @@ st.set_page_config(
 
 APP_ID = st.secrets.get("FYERS_APP_ID", "").strip()
 SECRET_ID = st.secrets.get("FYERS_SECRET_ID", "").strip()
+TOTP_KEY = st.secrets.get("FYERS_TOTP_KEY", "").strip().replace(" ", "")
 REDIRECT_URI = "https://google.com"
 
 defaults = {
@@ -31,41 +35,121 @@ for k, v in defaults.items():
 
 st_autorefresh(interval=2000, key="live_tick")
 
-if not st.session_state.fy_token:
-  with st.expander("🔌 Connect FYERS API", expanded=True):
-    if APP_ID and SECRET_ID:
-      session = fyersModel.SessionModel(
-          client_id=APP_ID,
-          secret_key=SECRET_ID,
-          redirect_uri=REDIRECT_URI,
-          response_type="code",
-          grant_type="authorization_code",
-      )
-      auth_url = session.generate_authcode()
-      st.markdown(f"👉 **[1. Login with FYERS]({auth_url})**")
-      redirect_resp = st.text_input(
-          "2. Login नंतर Google च्या Address Bar मधील पूर्ण URL येथे पेस्ट कर"
-      ).strip()
+def b64(val):
+  return base64.b64encode(str(val).encode("ascii")).decode("ascii")
 
-      if st.button("✅ Connect FYERS", type="primary", use_container_width=True):
-        codes = parse_qs(urlparse(redirect_resp).query).get("auth_code", [])
-        if codes:
-          try:
-            session.set_token(codes[0])
-            resp = session.generate_token()
-            if resp.get("access_token"):
-              st.session_state.fy_token = resp["access_token"]
-              st.session_state.fy_client_id = APP_ID
-              st.success("FYERS Connected!")
-              st.rerun()
-            else:
-              st.error(f"FYERS Error: {resp}")
-          except Exception as e:
-            st.error(f"Login Error: {e}")
-        else:
-          st.error("URL मध्ये auth_code सापडला नाही.")
-    else:
-      st.error("Secrets मध्ये FYERS_APP_ID आणि FYERS_SECRET_ID तपासा.")
+def login_with_id_pin(user_id_or_mobile, pin):
+  try:
+    s = requests.Session()
+    s.headers.update({
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            " (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        ),
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+    })
+
+    h_t2 = "https://" + "api-t2" + ".fyers.in/vagator/v2/"
+    h_t1 = "https://" + "api-t1" + ".fyers.in/api/v3/"
+
+    u1 = h_t2 + "send_login_otp_v2"
+    u2 = h_t2 + "verify_otp"
+    u3 = h_t2 + "verify_pin_v2"
+    u4 = h_t1 + "token"
+    u5 = h_t1 + "validate-authcode"
+
+    # Step 1: Send Mobile / ID
+    res1 = s.post(u1, json={"fy_id": b64(user_id_or_mobile), "app_id": "2"})
+    if not res1.text:
+      return None, f"Step 1 Empty ({res1.status_code})"
+    r1 = res1.json()
+    if "request_key" not in r1:
+      return None, f"ID Error: {r1.get('message', r1)}"
+
+    # Step 2: Verify Auto TOTP
+    otp = pyotp.TOTP(TOTP_KEY).now()
+    res2 = s.post(u2, json={"request_key": r1["request_key"], "otp": str(otp)})
+    r2 = res2.json()
+    if "request_key" not in r2:
+      return None, f"TOTP Error: {r2.get('message', r2)}"
+
+    # Step 3: Verify 4-Digit PIN
+    res3 = s.post(
+        u3,
+        json={
+            "request_key": r2["request_key"],
+            "identity_type": "pin",
+            "identifier": b64(pin),
+        },
+    )
+    r3 = res3.json()
+    if "data" not in r3 or "access_token" not in r3["data"]:
+      return None, f"PIN Error: {r3.get('message', 'चुकीचा PIN')}"
+
+    # Step 4: Get Auth Code
+    app_prefix, app_type = APP_ID.split("-")
+    s.headers.update({"authorization": f"Bearer {r3['data']['access_token']}"})
+    payload = {
+        "fyers_id": user_id_or_mobile,
+        "app_id": app_prefix,
+        "redirect_uri": REDIRECT_URI,
+        "appType": app_type,
+        "code_challenge": "",
+        "state": "sample",
+        "scope": "",
+        "nonce": "",
+        "response_type": "code",
+        "create_cookie": True,
+    }
+    res4 = s.post(u4, json=payload)
+    r4 = res4.json()
+    if "Url" not in r4:
+      return None, f"Token URL Error: {r4.get('message', r4)}"
+
+    auth_code = parse_qs(urlparse(r4["Url"]).query)["auth_code"][0]
+
+    # Step 5: Generate Final Access Token
+    app_hash = hashlib.sha256(f"{APP_ID}:{SECRET_ID}".encode()).hexdigest()
+    res5 = requests.post(
+        u5,
+        json={
+            "grant_type": "authorization_code",
+            "appIdHash": app_hash,
+            "code": auth_code,
+        },
+    )
+    r5 = res5.json()
+
+    if r5.get("access_token"):
+      st.session_state.fy_client_id = APP_ID
+      return r5["access_token"], None
+    return None, f"Final Token Error: {r5.get('message', r5)}"
+  except Exception as e:
+    return None, str(e)
+
+# --- LOGIN PANEL (रिकामे रकाने - तू स्वतः टाकून लॉगिन कर) ---
+if not st.session_state.fy_token:
+  with st.expander("🔌 Connect FYERS (ID & PIN Login)", expanded=True):
+    uid_input = st.text_input(
+        "FYERS Mobile No. किंवा Client ID", value=""
+    ).strip()
+    pin_input = st.text_input(
+        "४-अंकी FYERS PIN", value="", type="password", max_chars=4
+    ).strip()
+
+    if st.button("✅ Login FYERS", type="primary", use_container_width=True):
+      if uid_input and len(pin_input) == 4 and pin_input.isdigit():
+        with st.spinner("FYERS कनेक्ट होत आहे..."):
+          token, err = login_with_id_pin(uid_input, pin_input)
+          if token:
+            st.session_state.fy_token = token
+            st.success("FYERS Connected!")
+            st.rerun()
+          else:
+            st.error(err)
+      else:
+        st.warning("कृपया मोबाईल नंबर/ID आणि ४-अंकी PIN टाका.")
 else:
   c_top1, c_top2 = st.columns([3, 1])
   c_top1.success("🟢 FYERS Live Connected")
