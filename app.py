@@ -81,36 +81,7 @@ def exit_pos(p, status="EXITED"):
     broker.exit_market_order(p["order_id"], p["symbol"], p["qty"], p["ltp"], fyers_sym=p.get("fyers_sym", ""))
     st.session_state.hist.append({**p, "exit_price": p["ltp"], "pnl": xp, "status": status})
 
-def render_strike_col(title, strikes, opt_type, ltp_map, spot, lot_size, btn_type):
-    st.markdown(title)
-    for strike in strikes:
-        ltp = ltp_map[(strike, opt_type)]
-        with st.container(border=True):
-            s_col, b_col = st.columns([1.35, 1])
-            s_col.markdown(f"**{strike} {opt_type}**  \n₹{ltp:.2f}")
-            if b_col.button("BUY", key=f"{opt_type}_{strike}", type=btn_type, use_container_width=True):
-                handle_buy(opt_type, strike, ltp, spot, lot_size)
-
-def render_active_pos_bar():
-    if not st.session_state.pos:
-        return
-    lp = st.session_state.pos[-1]
-    pnl = round((lp["ltp"] - lp["entry_price"]) * lp["qty"], 2)
-    pnl_txt = f":green[**● +₹{pnl:,.2f}**]" if pnl >= 0 else f":red[**● -₹{abs(pnl):,.2f}**]"
-    with st.container(border=True):
-        p1, p2, p3 = st.columns([2, 0.95, 1.25])
-        p1.markdown(f"**{lp['symbol']}**  \n{pnl_txt}")
-        if p2.button("EXIT", key="q_exit", use_container_width=True):
-            exit_pos(lp, "EXITED")
-            st.session_state.pos.remove(lp)
-            st.rerun(scope="fragment")
-        if p3.button("EXIT ALL", key="q_exit_all", type="secondary", use_container_width=True):
-            for x in list(st.session_state.pos):
-                exit_pos(x, "EXIT ALL")
-            st.session_state.pos.clear()
-            st.rerun(scope="fragment")
-
-def render_4otm_view(spot, lot_size, ce_strikes, pe_strikes, ltp_map):
+def render_4otm(spot, lot_size, ce_strikes, pe_strikes, ltp_map):
     with st.container(border=True):
         l1, l2, l3, l4, l5 = st.columns([2.2, 0.65, 0.5, 0.65, 1.3])
         l1.markdown(f"🔒 **Lots ({idx}):**")
@@ -122,12 +93,35 @@ def render_4otm_view(spot, lot_size, ce_strikes, pe_strikes, ltp_map):
             st.session_state.lots += 1
             st.rerun(scope="fragment")
         l5.markdown(f"Qty: **{st.session_state.lots * lot_size}**")
+
     col_ce, col_pe = st.columns(2)
-    with col_ce:
-        render_strike_col("🟩 **CALL (CE)**", ce_strikes, "CE", ltp_map, spot, lot_size, "primary")
-    with col_pe:
-        render_strike_col("🟥 **PUT (PE)**", pe_strikes, "PE", ltp_map, spot, lot_size, "secondary")
-    render_active_pos_bar()
+    for col, title, strikes, otype, btype in [(col_ce, "🟩 **CALL (CE)**", ce_strikes, "CE", "primary"), (col_pe, "🟥 **PUT (PE)**", pe_strikes, "PE", "secondary")]:
+        with col:
+            st.markdown(title)
+            for s in strikes:
+                ltp = ltp_map[(s, otype)]
+                with st.container(border=True):
+                    sc, bc = st.columns([1.35, 1])
+                    sc.markdown(f"**{s} {otype}**  \n₹{ltp:.2f}")
+                    if bc.button("BUY", key=f"{otype}_{s}", type=btype, use_container_width=True):
+                        handle_buy(otype, s, ltp, spot, lot_size)
+
+    if st.session_state.pos:
+        lp = st.session_state.pos[-1]
+        pnl = round((lp["ltp"] - lp["entry_price"]) * lp["qty"], 2)
+        ptxt = f":green[**● +₹{pnl:,.2f}**]" if pnl >= 0 else f":red[**● -₹{abs(pnl):,.2f}**]"
+        with st.container(border=True):
+            p1, p2, p3 = st.columns([2, 0.95, 1.25])
+            p1.markdown(f"**{lp['symbol']}**  \n{ptxt}")
+            if p2.button("EXIT", key="q_exit", use_container_width=True):
+                exit_pos(lp, "EXITED")
+                st.session_state.pos.remove(lp)
+                st.rerun(scope="fragment")
+            if p3.button("EXIT ALL", key="q_exit_all", type="secondary", use_container_width=True):
+                for x in list(st.session_state.pos):
+                    exit_pos(x, "EXIT ALL")
+                st.session_state.pos.clear()
+                st.rerun(scope="fragment")
 
 @st.fragment(run_every="2s")
 def live_trading_panel():
@@ -151,21 +145,17 @@ def live_trading_panel():
     step_strike = 50 if idx == "NIFTY" else 100
     lot_size = 65 if idx == "NIFTY" else 20
     atm = round(spot / step_strike) * step_strike
-
     ce_strikes = [int(atm + s * step_strike) for s in range(1, 5)]
     pe_strikes = [int(atm - s * step_strike) for s in range(1, 5)]
-    needed_pairs = [(s, "CE") for s in ce_strikes] + [(s, "PE") for s in pe_strikes]
-    for p in st.session_state.pos:
-        if p["index"] == idx:
-            needed_pairs.append((p["strike"], p["opt_type"]))
+    pairs = [(s, "CE") for s in ce_strikes] + [(s, "PE") for s in pe_strikes] + [(p["strike"], p["opt_type"]) for p in st.session_state.pos if p["index"] == idx]
 
     ltp_map = {}
     if broker.is_connected():
         try:
-            ltp_map = broker.get_bulk_option_ltps(idx, spot, needed_pairs)
+            ltp_map = broker.get_bulk_option_ltps(idx, spot, pairs)
         except Exception:
             ltp_map = {}
-    for i, (s, t) in enumerate(needed_pairs):
+    for i, (s, t) in enumerate(pairs):
         ltp_map.setdefault((s, t), round(max(15.0, 120.0 - (i % 4) * 18.0), 2))
 
     for p in list(st.session_state.pos):
@@ -173,7 +163,8 @@ def live_trading_panel():
             p["ltp"] = ltp_map.get((p["strike"], p["opt_type"]), p["ltp"])
         cs = st.session_state.spots[p["index"]]
         if p.get("tsl") and p.get("sl") is not None:
-            st_val = 20.0 if p["index"] == "NIFTY" else 50.0
-            if p["opt_type"] == "CE" and (cs - st_val) > p["sl"]:
-                p["sl"] = round(cs - st_val, 1)
-            elif p["opt_type"] == "PE" and (cs + st_val) < p["sl"]:
+            sv = 20.0 if p["index"] == "NIFTY" else 50.0
+            if p["opt_type"] == "CE" and (cs - sv) > p["sl"]:
+                p["sl"] = round(cs - sv, 1)
+            elif p["opt_type"] == "PE" and (cs + sv) < p["sl"]:
+                p["sl"] = round(cs + sv, 1)
