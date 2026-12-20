@@ -6,8 +6,7 @@ from views import render_charts_and_orders
 
 st.set_page_config(page_title="4-OTM Scalper Pro", layout="centered", initial_sidebar_state="collapsed")
 
-st.markdown("""
-<style>
+st.markdown("""<style>
 .stApp, [data-testid="stAppViewContainer"] { background-color: #0b0e11 !important; color: #f0f6fc !important; }
 .block-container { padding-top: 0.7rem !important; padding-bottom: 5rem !important; max-width: 420px !important; margin: auto; }
 header[data-testid="stHeader"], footer, #MainMenu, [data-testid="stStatusWidget"] { visibility: hidden; height: 0%; }
@@ -20,8 +19,7 @@ button[kind="secondary"] { background-color: #1f242d !important; border: 1px sol
 div[data-testid="stHorizontalBlock"] > div:nth-child(2) button[kind="secondary"],
 div[data-testid="stHorizontalBlock"] > div:nth-child(3) button[kind="secondary"] { background-color: #f6465d !important; border-color: #f6465d !important; color: #ffffff !important; font-weight: 800 !important; }
 div[data-baseweb="select"] > div { background-color: #1c2128 !important; border: 1px solid #30363d !important; color: #e6edf3 !important; font-size: 0.75rem !important; }
-</style>
-""", unsafe_allow_html=True)
+</style>""", unsafe_allow_html=True)
 
 APP_ID = st.secrets.get("FYERS_APP_ID", "").strip()
 SECRET_ID = st.secrets.get("FYERS_SECRET_ID", "").strip()
@@ -110,10 +108,7 @@ def live_trading_panel():
         if p["index"] == idx:
             needed_pairs.append((p["strike"], p["opt_type"]))
 
-    if broker.is_connected():
-        ltp_map = broker.get_bulk_option_ltps(idx, spot, needed_pairs)
-    else:
-        ltp_map = {(s, t): round(max(15.0, 120.0 - (i % 4) * 18.0), 2) for i, (s, t) in enumerate(needed_pairs)}
+    ltp_map = broker.get_bulk_option_ltps(idx, spot, needed_pairs) if broker.is_connected() else {(s, t): round(max(15.0, 120.0 - (i % 4) * 18.0), 2) for i, (s, t) in enumerate(needed_pairs)}
 
     for p in list(st.session_state.pos):
         if p["index"] == idx:
@@ -125,14 +120,7 @@ def live_trading_panel():
                 p["sl"] = round(cs - st_val, 1)
             elif p["opt_type"] == "PE" and (cs + st_val) < p["sl"]:
                 p["sl"] = round(cs + st_val, 1)
-
-        hr = None
-        if p.get("sl") is not None:
-            if (p["opt_type"] == "CE" and cs <= p["sl"]) or (p["opt_type"] == "PE" and cs >= p["sl"]):
-                hr = "SL HIT"
-        if p.get("tgt") is not None and not hr:
-            if (p["opt_type"] == "CE" and cs >= p["tgt"]) or (p["opt_type"] == "PE" and cs <= p["tgt"]):
-                hr = "TARGET HIT"
+        hr = "SL HIT" if (p.get("sl") is not None and ((p["opt_type"] == "CE" and cs <= p["sl"]) or (p["opt_type"] == "PE" and cs >= p["sl"]))) else ("TARGET HIT" if (p.get("tgt") is not None and ((p["opt_type"] == "CE" and cs >= p["tgt"]) or (p["opt_type"] == "PE" and cs <= p["tgt"]))) else None)
         if hr:
             exit_pos(p, hr)
             st.session_state.pos.remove(p)
@@ -176,3 +164,4 @@ def live_trading_panel():
             pnl = round((lp["ltp"] - lp["entry_price"]) * lp["qty"], 2)
             pnl_txt = f":green[**● +₹{pnl:,.2f}**]" if pnl >= 0 else f":red[**● -₹{abs(pnl):,.2f}**]"
             with st.container(border=True):
+                p1, p2, p3 = st.columns([2, 0.95, 1.25])
