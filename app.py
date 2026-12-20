@@ -22,33 +22,23 @@ div[data-baseweb="select"] > div { background-color: #1c2128 !important; border:
 
 APP_ID = st.secrets.get("FYERS_APP_ID", "").strip()
 SECRET_ID = st.secrets.get("FYERS_SECRET_ID", "").strip()
-REDIRECT_URI = "https://google.com"
 for k, v in {"fy_token": None, "fy_client_id": APP_ID, "mode": "PAPER", "idx": "NIFTY", "tab": "4-OTM", "lots": 1, "spots": {"NIFTY": 25728.55, "SENSEX": 83654.40}, "pos": [], "hist": []}.items():
     st.session_state.setdefault(k, v)
 
 if not st.session_state.fy_token:
     with st.expander("🔌 Connect FYERS API", expanded=True):
         if APP_ID and SECRET_ID:
-            session = fyersModel.SessionModel(client_id=APP_ID, secret_key=SECRET_ID, redirect_uri=REDIRECT_URI, response_type="code", grant_type="authorization_code")
+            session = fyersModel.SessionModel(client_id=APP_ID, secret_key=SECRET_ID, redirect_uri="https://google.com", response_type="code", grant_type="authorization_code")
             st.markdown(f"👉 **[1. Login with FYERS]({session.generate_authcode()})**")
-            r_url = st.text_input("2. Login नंतर Google च्या Address Bar मधील पूर्ण URL येथे पेस्ट कर").strip()
+            r_url = st.text_input("2. Login नंतर Address Bar मधील पूर्ण URL पेस्ट करा").strip()
             if st.button("✅ Connect FYERS", type="primary", use_container_width=True):
                 codes = parse_qs(urlparse(r_url).query).get("auth_code", [])
                 if codes:
-                    try:
-                        session.set_token(codes[0])
-                        resp = session.generate_token()
-                        if resp.get("access_token"):
-                            st.session_state.fy_token, st.session_state.fy_client_id = resp["access_token"], APP_ID
-                            st.rerun()
-                        else:
-                            st.error(f"FYERS Error: {resp}")
-                    except Exception as e:
-                        st.error(f"Login Error: {e}")
-                else:
-                    st.error("URL मध्ये auth_code सापडला नाही.")
-        else:
-            st.error("Secrets मध्ये FYERS_APP_ID आणि FYERS_SECRET_ID तपासा.")
+                    session.set_token(codes[0])
+                    resp = session.generate_token()
+                    if resp.get("access_token"):
+                        st.session_state.fy_token, st.session_state.fy_client_id = resp["access_token"], APP_ID
+                        st.rerun()
 else:
     c1, c2 = st.columns([3, 1])
     c1.caption("🟢 **FYERS Live Connected**")
@@ -65,95 +55,13 @@ h1.markdown(f"### {st.session_state.tab}")
 h1.caption(f"Current Expiry: **{expiry}**")
 st.session_state.mode = h2.selectbox("Mode", ["PAPER", "REAL"], index=0 if st.session_state.mode == "PAPER" else 1, label_visibility="collapsed")
 
-def handle_buy(opt_type, strike, ltp, spot, lot_size):
-    res = broker.place_market_order(idx, expiry, strike, opt_type, st.session_state.lots, lot_size, ltp)
-    if res["status"] == "SUCCESS":
-        st.session_state.pos.append({**res, "index": idx, "spot_entry": spot, "ltp": ltp, "sl": None, "tgt": None, "tsl": False})
-        st.rerun(scope="fragment")
-    else:
-        st.error(res.get("message", "Order Failed"))
-
-def exit_pos(p, status="EXITED"):
-    xp = round((p["ltp"] - p["entry_price"]) * p["qty"], 2)
-    broker.exit_market_order(p["order_id"], p["symbol"], p["qty"], p["ltp"], fyers_sym=p.get("fyers_sym", ""))
-    st.session_state.hist.append({**p, "exit_price": p["ltp"], "pnl": xp, "status": status})
-
-def render_4otm(spot, lot_size, ce_strikes, pe_strikes, ltp_map):
-    with st.container(border=True):
-        l1, l2, l3, l4, l5 = st.columns([2.2, 0.65, 0.5, 0.65, 1.3])
-        l1.markdown(f"🔒 **Lots ({idx}):**")
-        if l2.button("−", key="dec_lot", use_container_width=True) and st.session_state.lots > 1:
-            st.session_state.lots -= 1
-            st.rerun(scope="fragment")
-        l3.markdown(f"**{st.session_state.lots}**")
-        if l4.button("+", key="inc_lot", use_container_width=True):
-            st.session_state.lots += 1
-            st.rerun(scope="fragment")
-        l5.markdown(f"Qty: **{st.session_state.lots * lot_size}**")
-
-    col_ce, col_pe = st.columns(2)
-    for col, title, strikes, otype, btype in [(col_ce, "🟩 **CALL (CE)**", ce_strikes, "CE", "primary"), (col_pe, "🟥 **PUT (PE)**", pe_strikes, "PE", "secondary")]:
-        with col:
-            st.markdown(title)
-            for s in strikes:
-                ltp = ltp_map[(s, otype)]
-                with st.container(border=True):
-                    sc, bc = st.columns([1.35, 1])
-                    sc.markdown(f"**{s} {otype}**  \n₹{ltp:.2f}")
-                    if bc.button("BUY", key=f"{otype}_{s}", type=btype, use_container_width=True):
-                        handle_buy(otype, s, ltp, spot, lot_size)
-
-    if st.session_state.pos:
-        lp = st.session_state.pos[-1]
-        pnl = round((lp["ltp"] - lp["entry_price"]) * lp["qty"], 2)
-        ptxt = f":green[**● +₹{pnl:,.2f}**]" if pnl >= 0 else f":red[**● -₹{abs(pnl):,.2f}**]"
-        with st.container(border=True):
-            p1, p2, p3 = st.columns([2, 0.95, 1.25])
-            p1.markdown(f"**{lp['symbol']}**  \n{ptxt}")
-            if p2.button("EXIT", key="q_exit", use_container_width=True):
-                exit_pos(lp, "EXITED")
-                st.session_state.pos.remove(lp)
-                st.rerun(scope="fragment")
-            if p3.button("EXIT ALL", key="q_exit_all", type="secondary", use_container_width=True):
-                for x in list(st.session_state.pos):
-                    exit_pos(x, "EXIT ALL")
-                st.session_state.pos.clear()
-                st.rerun(scope="fragment")
-
-def get_ltps(spot, pairs):
-    ltp_map = {}
-    if broker.is_connected():
-        try:
-            ltp_map = broker.get_bulk_option_ltps(idx, spot, pairs)
-        except Exception:
-            ltp_map = {}
-    for i, (s, t) in enumerate(pairs):
-        ltp_map.setdefault((s, t), round(max(15.0, 120.0 - (i % 4) * 18.0), 2))
-    return ltp_map
-
-def update_positions(ltp_map):
-    for p in list(st.session_state.pos):
-        if p["index"] == idx:
-            p["ltp"] = ltp_map.get((p["strike"], p["opt_type"]), p["ltp"])
-        cs = st.session_state.spots[p["index"]]
-        if p.get("tsl") and p.get("sl") is not None:
-            sv = 20.0 if p["index"] == "NIFTY" else 50.0
-            if p["opt_type"] == "CE" and (cs - sv) > p["sl"]:
-                p["sl"] = round(cs - sv, 1)
-            elif p["opt_type"] == "PE" and (cs + sv) < p["sl"]:
-                p["sl"] = round(cs + sv, 1)
-        hr = "SL HIT" if (p.get("sl") is not None and ((p["opt_type"] == "CE" and cs <= p["sl"]) or (p["opt_type"] == "PE" and cs >= p["sl"]))) else ("TARGET HIT" if (p.get("tgt") is not None and ((p["opt_type"] == "CE" and cs >= p["tgt"]) or (p["opt_type"] == "PE" and cs <= p["tgt"]))) else None)
-        if hr:
-            exit_pos(p, hr)
-            st.session_state.pos.remove(p)
-
 @st.fragment(run_every="2s")
 def live_trading_panel():
     if broker.is_connected():
         try:
             st.session_state.spots = broker.get_next_spot_prices(st.session_state.spots)
-        except Exception as e:
-            st.warning(f"Spot Error: {e}")
+        except Exception:
+            pass
     spot, ns, ss = st.session_state.spots[idx], st.session_state.spots["NIFTY"], st.session_state.spots["SENSEX"]
     with st.container(border=True):
         i1, i2 = st.columns(2)
@@ -167,3 +75,77 @@ def live_trading_panel():
     step, lot_size = (50, 65) if idx == "NIFTY" else (100, 20)
     atm = round(spot / step) * step
     ce_strikes = [int(atm + s * step) for s in range(1, 5)]
+    pe_strikes = [int(atm - s * step) for s in range(1, 5)]
+    pairs = [(s, "CE") for s in ce_strikes] + [(s, "PE") for s in pe_strikes] + [(p["strike"], p["opt_type"]) for p in st.session_state.pos if p["index"] == idx]
+
+    ltp_map = {}
+    if broker.is_connected():
+        try:
+            ltp_map = broker.get_bulk_option_ltps(idx, spot, pairs)
+        except Exception:
+            pass
+    for i, (s, t) in enumerate(pairs):
+        ltp_map.setdefault((s, t), round(max(15.0, 120.0 - (i % 4) * 18.0), 2))
+
+    for p in list(st.session_state.pos):
+        if p["index"] == idx:
+            p["ltp"] = ltp_map.get((p["strike"], p["opt_type"]), p["ltp"])
+        cs = st.session_state.spots[p["index"]]
+        if p.get("tsl") and p.get("sl") is not None:
+            sv = 20.0 if p["index"] == "NIFTY" else 50.0
+            if p["opt_type"] == "CE" and (cs - sv) > p["sl"]:
+                p["sl"] = round(cs - sv, 1)
+            elif p["opt_type"] == "PE" and (cs + sv) < p["sl"]:
+                p["sl"] = round(cs + sv, 1)
+        hr = "SL HIT" if (p.get("sl") is not None and ((p["opt_type"] == "CE" and cs <= p["sl"]) or (p["opt_type"] == "PE" and cs >= p["sl"]))) else ("TARGET HIT" if (p.get("tgt") is not None and ((p["opt_type"] == "CE" and cs >= p["tgt"]) or (p["opt_type"] == "PE" and cs <= p["tgt"]))) else None)
+        if hr:
+            xp = round((p["ltp"] - p["entry_price"]) * p["qty"], 2)
+            broker.exit_market_order(p["order_id"], p["symbol"], p["qty"], p["ltp"], fyers_sym=p.get("fyers_sym", ""))
+            st.session_state.hist.append({**p, "exit_price": p["ltp"], "pnl": xp, "status": hr})
+            st.session_state.pos.remove(p)
+
+    if st.session_state.tab == "4-OTM":
+        with st.container(border=True):
+            l1, l2, l3, l4, l5 = st.columns([2.2, 0.65, 0.5, 0.65, 1.3])
+            l1.markdown(f"🔒 **Lots ({idx}):**")
+            if l2.button("−", key="dec_lot", use_container_width=True) and st.session_state.lots > 1:
+                st.session_state.lots -= 1
+                st.rerun(scope="fragment")
+            l3.markdown(f"**{st.session_state.lots}**")
+            if l4.button("+", key="inc_lot", use_container_width=True):
+                st.session_state.lots += 1
+                st.rerun(scope="fragment")
+            l5.markdown(f"Qty: **{st.session_state.lots * lot_size}**")
+
+        col_ce, col_pe = st.columns(2)
+        for col, title, strikes, otype, btype in [(col_ce, "🟩 **CALL (CE)**", ce_strikes, "CE", "primary"), (col_pe, "🟥 **PUT (PE)**", pe_strikes, "PE", "secondary")]:
+            with col:
+                st.markdown(title)
+                for s in strikes:
+                    ltp = ltp_map[(s, otype)]
+                    with st.container(border=True):
+                        sc, bc = st.columns([1.35, 1])
+                        sc.markdown(f"**{s} {otype}**  \n₹{ltp:.2f}")
+                        if bc.button("BUY", key=f"{otype}_{s}", type=btype, use_container_width=True):
+                            res = broker.place_market_order(idx, expiry, s, otype, st.session_state.lots, lot_size, ltp)
+                            if res["status"] == "SUCCESS":
+                                st.session_state.pos.append({**res, "index": idx, "spot_entry": spot, "ltp": ltp, "sl": None, "tgt": None, "tsl": False})
+                                st.rerun(scope="fragment")
+
+        if st.session_state.pos:
+            lp = st.session_state.pos[-1]
+            pnl = round((lp["ltp"] - lp["entry_price"]) * lp["qty"], 2)
+            ptxt = f":green[**● +₹{pnl:,.2f}**]" if pnl >= 0 else f":red[**● -₹{abs(pnl):,.2f}**]"
+            with st.container(border=True):
+                p1, p2, p3 = st.columns([2, 0.95, 1.25])
+                p1.markdown(f"**{lp['symbol']}**  \n{ptxt}")
+                if p2.button("EXIT", key="q_exit", use_container_width=True):
+                    broker.exit_market_order(lp["order_id"], lp["symbol"], lp["qty"], lp["ltp"], fyers_sym=lp.get("fyers_sym", ""))
+                    st.session_state.hist.append({**lp, "exit_price": lp["ltp"], "pnl": pnl, "status": "EXITED"})
+                    st.session_state.pos.remove(lp)
+                    st.rerun(scope="fragment")
+                if p3.button("EXIT ALL", key="q_exit_all", type="secondary", use_container_width=True):
+                    for x in list(st.session_state.pos):
+                        xp = round((x["ltp"] - x["entry_price"]) * x["qty"], 2)
+                        broker.exit_market_order(x["order_id"], x["symbol"], x["qty"], x["ltp"], fyers_sym=x.get("fyers_sym", ""))
+                        st.session_state.hist.append({**x, "exit_price": x["ltp"], "pnl": xp, "status": "EXIT ALL"})
