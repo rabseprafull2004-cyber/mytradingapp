@@ -20,7 +20,6 @@ class BrokerConnector:
 
   def _get_expiry_date(self, index):
     today = datetime.date.today()
-    # NIFTY = Tuesday (1), SENSEX = Thursday (3)
     target_weekday = 1 if index == "NIFTY" else 3
     days_ahead = target_weekday - today.weekday()
     if days_ahead < 0:
@@ -28,8 +27,7 @@ class BrokerConnector:
     return today + datetime.timedelta(days=days_ahead)
 
   def get_current_expiry(self, index):
-    expiry_date = self._get_expiry_date(index)
-    return expiry_date.strftime("%d %b %Y")
+    return self._get_expiry_date(index).strftime("%d %b %Y")
 
   def get_fyers_option_symbol(self, index, strike, opt_type):
     exp = self._get_expiry_date(index)
@@ -61,9 +59,7 @@ class BrokerConnector:
         11: "N",
         12: "D",
     }
-    m_code = month_codes[exp.month]
-    dd = exp.strftime("%d")
-    return f"{exch}:{index}{yy}{m_code}{dd}{int(strike)}{opt_type}"
+    return f"{exch}:{index}{yy}{month_codes[exp.month]}{exp.strftime('%d')}{int(strike)}{opt_type}"
 
   def get_next_spot_prices(self, current_spots):
     if self.fyers:
@@ -85,23 +81,39 @@ class BrokerConnector:
         "SENSEX": round(current_spots["SENSEX"] + random.uniform(-35, 35), 2),
     }
 
-  def get_option_ltp(self, index, spot, strike, opt_type):
-    if self.fyers:
+  def get_bulk_option_ltps(self, index, spot, strike_pairs):
+    ltp_map = {}
+    if self.fyers and strike_pairs:
       try:
-        sym = self.get_fyers_option_symbol(index, strike, opt_type)
-        res = self.fyers.quotes(data={"symbols": sym})
-        if res.get("s") == "ok" and res["d"]:
-          ltp = float(res["d"][0]["v"]["lp"])
-          if ltp > 0:
-            return round(ltp, 2)
+        syms = [
+            self.get_fyers_option_symbol(index, st_p, opt_t)
+            for st_p, opt_t in strike_pairs
+        ]
+        res = self.fyers.quotes(data={"symbols": ",".join(set(syms))})
+        if res.get("s") == "ok" and res.get("d"):
+          raw_map = {
+              item["n"]: float(item["v"]["lp"])
+              for item in res["d"]
+              if float(item["v"]["lp"]) > 0
+          }
+          for st_p, opt_t in strike_pairs:
+            s = self.get_fyers_option_symbol(index, st_p, opt_t)
+            if s in raw_map:
+              ltp_map[(st_p, opt_t)] = round(raw_map[s], 2)
       except Exception:
         pass
-    diff = (spot - strike) if opt_type == "CE" else (strike - spot)
-    intrinsic = max(0, diff)
-    time_val = max(
-        8.0, (130 if index == "NIFTY" else 340) - abs(spot - strike) * 0.35
-    )
-    return round(intrinsic + time_val + random.uniform(-1.5, 1.5), 2)
+
+    for st_p, opt_t in strike_pairs:
+      if (st_p, opt_t) not in ltp_map:
+        diff = (spot - st_p) if opt_t == "CE" else (st_p - spot)
+        intrinsic = max(0, diff)
+        time_val = max(
+            8.0, (130 if index == "NIFTY" else 340) - abs(spot - st_p) * 0.35
+        )
+        ltp_map[(st_p, opt_t)] = round(
+            intrinsic + time_val + random.uniform(-1.5, 1.5), 2
+        )
+    return ltp_map
 
   def place_market_order(
       self, index, expiry, strike, opt_type, lots, lot_qty, price
