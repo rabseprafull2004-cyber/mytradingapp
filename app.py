@@ -55,6 +55,11 @@ h1.markdown(f"### {st.session_state.tab}")
 h1.caption(f"Current Expiry: **{expiry}**")
 st.session_state.mode = h2.selectbox("Mode", ["PAPER", "REAL"], index=0 if st.session_state.mode == "PAPER" else 1, label_visibility="collapsed")
 
+def close_trade(p, status="EXITED"):
+    xp = round((p["ltp"] - p["entry_price"]) * p["qty"], 2)
+    broker.exit_market_order(p["order_id"], p["symbol"], p["qty"], p["ltp"], fyers_sym=p.get("fyers_sym", ""))
+    st.session_state.hist.append({**p, "exit_price": p["ltp"], "pnl": xp, "status": status})
+
 @st.fragment(run_every="2s")
 def live_trading_panel():
     if broker.is_connected():
@@ -99,9 +104,7 @@ def live_trading_panel():
                 p["sl"] = round(cs + sv, 1)
         hr = "SL HIT" if (p.get("sl") is not None and ((p["opt_type"] == "CE" and cs <= p["sl"]) or (p["opt_type"] == "PE" and cs >= p["sl"]))) else ("TARGET HIT" if (p.get("tgt") is not None and ((p["opt_type"] == "CE" and cs >= p["tgt"]) or (p["opt_type"] == "PE" and cs <= p["tgt"]))) else None)
         if hr:
-            xp = round((p["ltp"] - p["entry_price"]) * p["qty"], 2)
-            broker.exit_market_order(p["order_id"], p["symbol"], p["qty"], p["ltp"], fyers_sym=p.get("fyers_sym", ""))
-            st.session_state.hist.append({**p, "exit_price": p["ltp"], "pnl": xp, "status": hr})
+            close_trade(p, hr)
             st.session_state.pos.remove(p)
 
     if st.session_state.tab == "4-OTM":
@@ -140,12 +143,17 @@ def live_trading_panel():
                 p1, p2, p3 = st.columns([2, 0.95, 1.25])
                 p1.markdown(f"**{lp['symbol']}**  \n{ptxt}")
                 if p2.button("EXIT", key="q_exit", use_container_width=True):
-                    broker.exit_market_order(lp["order_id"], lp["symbol"], lp["qty"], lp["ltp"], fyers_sym=lp.get("fyers_sym", ""))
-                    st.session_state.hist.append({**lp, "exit_price": lp["ltp"], "pnl": pnl, "status": "EXITED"})
+                    close_trade(lp, "EXITED")
                     st.session_state.pos.remove(lp)
                     st.rerun(scope="fragment")
                 if p3.button("EXIT ALL", key="q_exit_all", type="secondary", use_container_width=True):
                     for x in list(st.session_state.pos):
-                        xp = round((x["ltp"] - x["entry_price"]) * x["qty"], 2)
-                        broker.exit_market_order(x["order_id"], x["symbol"], x["qty"], x["ltp"], fyers_sym=x.get("fyers_sym", ""))
-                        st.session_state.hist.append({**x, "exit_price": x["ltp"], "pnl": xp, "status": "EXIT ALL"})
+                        close_trade(x, "EXIT ALL")
+                    st.session_state.pos.clear()
+                    st.rerun(scope="fragment")
+    else:
+        render_charts_and_orders(broker, idx, st.session_state.spots)
+
+live_trading_panel()
+nav1, nav2, nav3 = st.columns(3)
+for col, tab_key, tab_label in [(nav1, "4-OTM", "📊 4-OTM"), (nav2, "CHARTS", "📈 Charts"), (nav3, "ORDERS", "📋 Orders")]:
