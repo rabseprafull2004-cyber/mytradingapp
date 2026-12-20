@@ -5,7 +5,6 @@ from broker_api import BrokerConnector
 from views import render_charts_and_orders
 
 st.set_page_config(page_title="4-OTM Scalper Pro", layout="centered", initial_sidebar_state="collapsed")
-
 st.markdown("""<style>
 .stApp, [data-testid="stAppViewContainer"] { background-color: #0b0e11 !important; color: #f0f6fc !important; }
 .block-container { padding-top: 0.7rem !important; padding-bottom: 5rem !important; max-width: 420px !important; margin: auto; }
@@ -24,7 +23,6 @@ div[data-baseweb="select"] > div { background-color: #1c2128 !important; border:
 APP_ID = st.secrets.get("FYERS_APP_ID", "").strip()
 SECRET_ID = st.secrets.get("FYERS_SECRET_ID", "").strip()
 REDIRECT_URI = "https://google.com"
-
 for k, v in {"fy_token": None, "fy_client_id": APP_ID, "mode": "PAPER", "idx": "NIFTY", "tab": "4-OTM", "lots": 1, "spots": {"NIFTY": 25728.55, "SENSEX": 83654.40}, "pos": [], "hist": []}.items():
     st.session_state.setdefault(k, v)
 
@@ -41,8 +39,7 @@ if not st.session_state.fy_token:
                         session.set_token(codes[0])
                         resp = session.generate_token()
                         if resp.get("access_token"):
-                            st.session_state.fy_token = resp["access_token"]
-                            st.session_state.fy_client_id = APP_ID
+                            st.session_state.fy_token, st.session_state.fy_client_id = resp["access_token"], APP_ID
                             st.rerun()
                         else:
                             st.error(f"FYERS Error: {resp}")
@@ -123,6 +120,17 @@ def render_4otm(spot, lot_size, ce_strikes, pe_strikes, ltp_map):
                 st.session_state.pos.clear()
                 st.rerun(scope="fragment")
 
+def get_ltps(spot, pairs):
+    ltp_map = {}
+    if broker.is_connected():
+        try:
+            ltp_map = broker.get_bulk_option_ltps(idx, spot, pairs)
+        except Exception:
+            ltp_map = {}
+    for i, (s, t) in enumerate(pairs):
+        ltp_map.setdefault((s, t), round(max(15.0, 120.0 - (i % 4) * 18.0), 2))
+    return ltp_map
+
 def update_positions(ltp_map):
     for p in list(st.session_state.pos):
         if p["index"] == idx:
@@ -146,9 +154,7 @@ def live_trading_panel():
             st.session_state.spots = broker.get_next_spot_prices(st.session_state.spots)
         except Exception as e:
             st.warning(f"Spot Error: {e}")
-    spot = st.session_state.spots[idx]
-    ns, ss = st.session_state.spots["NIFTY"], st.session_state.spots["SENSEX"]
-
+    spot, ns, ss = st.session_state.spots[idx], st.session_state.spots["NIFTY"], st.session_state.spots["SENSEX"]
     with st.container(border=True):
         i1, i2 = st.columns(2)
         if i1.button(f"🟢 NIFTY {ns:,.2f}" if idx == "NIFTY" else f"NIFTY {ns:,.2f}", use_container_width=True, type="primary" if idx == "NIFTY" else "secondary"):
@@ -158,13 +164,6 @@ def live_trading_panel():
             st.session_state.idx = "SENSEX"
             st.rerun()
 
-    step_strike = 50 if idx == "NIFTY" else 100
-    lot_size = 65 if idx == "NIFTY" else 20
-    atm = round(spot / step_strike) * step_strike
-    ce_strikes = [int(atm + s * step_strike) for s in range(1, 5)]
-    pe_strikes = [int(atm - s * step_strike) for s in range(1, 5)]
-    pairs = [(s, "CE") for s in ce_strikes] + [(s, "PE") for s in pe_strikes] + [(p["strike"], p["opt_type"]) for p in st.session_state.pos if p["index"] == idx]
-
-    ltp_map = {}
-    if broker.is_connected():
-        try:
+    step, lot_size = (50, 65) if idx == "NIFTY" else (100, 20)
+    atm = round(spot / step) * step
+    ce_strikes = [int(atm + s * step) for s in range(1, 5)]
