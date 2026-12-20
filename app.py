@@ -4,91 +4,22 @@ from fyers_apiv3 import fyersModel
 from broker_api import BrokerConnector
 from views import render_charts_and_orders
 
-st.set_page_config(
-    page_title="4-OTM Scalper Pro",
-    layout="centered",
-    initial_sidebar_state="collapsed",
-)
+st.set_page_config(page_title="4-OTM Scalper Pro", layout="centered", initial_sidebar_state="collapsed")
 
 st.markdown("""
 <style>
-    .stApp, [data-testid="stAppViewContainer"] {
-        background-color: #0b0e11 !important;
-        color: #f0f6fc !important;
-    }
-    .block-container {
-        padding-top: 0.7rem !important;
-        padding-bottom: 5rem !important;
-        max-width: 420px !important;
-        margin: auto;
-    }
-    header[data-testid="stHeader"], footer, #MainMenu {
-        visibility: hidden;
-        height: 0%;
-    }
-    [data-testid="stStatusWidget"] {
-        visibility: hidden;
-        height: 0%;
-        position: fixed;
-    }
-    div[data-testid="stVerticalBlock"] > div {
-        gap: 0.4rem;
-    }
-    details[data-testid="stExpander"] {
-        background-color: #161b22 !important;
-        border: 1px solid #262c36 !important;
-        border-radius: 10px !important;
-    }
-    details[data-testid="stExpander"] summary {
-        background-color: #161b22 !important;
-        color: #f0f6fc !important;
-    }
-    input[type="text"] {
-        background-color: #0d1117 !important;
-        color: #f0f6fc !important;
-        border: 1px solid #30363d !important;
-    }
-    div[data-testid="stVerticalBlockBorderWrapper"] {
-        background-color: #161b22 !important;
-        border: 1px solid #262c36 !important;
-        border-radius: 10px !important;
-        padding: 0.45rem 0.6rem !important;
-    }
-    button[kind="primary"] {
-        background-color: #00c087 !important;
-        border: 1px solid #00c087 !important;
-        color: #041d15 !important;
-        font-weight: 800 !important;
-        border-radius: 7px !important;
-        min-height: 32px !important;
-        padding: 0.15rem 0.4rem !important;
-        font-size: 0.78rem !important;
-    }
-    button[kind="secondary"] {
-        background-color: #1f242d !important;
-        border: 1px solid #30363d !important;
-        color: #c9d1d9 !important;
-        font-weight: 700 !important;
-        border-radius: 7px !important;
-        min-height: 32px !important;
-        padding: 0.15rem 0.4rem !important;
-        font-size: 0.78rem !important;
-    }
+    .stApp, [data-testid="stAppViewContainer"] { background-color: #0b0e11 !important; color: #f0f6fc !important; }
+    .block-container { padding-top: 0.7rem !important; padding-bottom: 5rem !important; max-width: 420px !important; margin: auto; }
+    header[data-testid="stHeader"], footer, #MainMenu, [data-testid="stStatusWidget"] { visibility: hidden; height: 0%; }
+    div[data-testid="stVerticalBlock"] > div { gap: 0.4rem; }
+    details[data-testid="stExpander"], details[data-testid="stExpander"] summary { background-color: #161b22 !important; color: #f0f6fc !important; border-radius: 10px !important; }
+    input[type="text"] { background-color: #0d1117 !important; color: #f0f6fc !important; border: 1px solid #30363d !important; }
+    div[data-testid="stVerticalBlockBorderWrapper"] { background-color: #161b22 !important; border: 1px solid #262c36 !important; border-radius: 10px !important; padding: 0.45rem 0.6rem !important; }
+    button[kind="primary"] { background-color: #00c087 !important; border: 1px solid #00c087 !important; color: #041d15 !important; font-weight: 800 !important; border-radius: 7px !important; min-height: 32px !important; font-size: 0.78rem !important; }
+    button[kind="secondary"] { background-color: #1f242d !important; border: 1px solid #30363d !important; color: #c9d1d9 !important; font-weight: 700 !important; border-radius: 7px !important; min-height: 32px !important; font-size: 0.78rem !important; }
     div[data-testid="stHorizontalBlock"] > div:nth-child(2) button[kind="secondary"],
-    div[data-testid="stHorizontalBlock"] > div:nth-child(3) button[kind="secondary"] {
-        background-color: #f6465d !important;
-        border: 1px solid #f6465d !important;
-        color: #ffffff !important;
-        font-weight: 800 !important;
-    }
-    div[data-baseweb="select"] > div {
-        background-color: #1c2128 !important;
-        border: 1px solid #30363d !important;
-        border-radius: 7px !important;
-        color: #e6edf3 !important;
-        font-size: 0.75rem !important;
-        min-height: 30px !important;
-    }
+    div[data-testid="stHorizontalBlock"] > div:nth-child(3) button[kind="secondary"] { background-color: #f6465d !important; border-color: #f6465d !important; color: #ffffff !important; font-weight: 800 !important; }
+    div[data-baseweb="select"] > div { background-color: #1c2128 !important; border: 1px solid #30363d !important; color: #e6edf3 !important; font-size: 0.75rem !important; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -96,31 +27,13 @@ APP_ID = st.secrets.get("FYERS_APP_ID", "").strip()
 SECRET_ID = st.secrets.get("FYERS_SECRET_ID", "").strip()
 REDIRECT_URI = "https://google.com"
 
-defaults = {
-    "fy_token": None,
-    "fy_client_id": APP_ID,
-    "mode": "PAPER",
-    "idx": "NIFTY",
-    "tab": "4-OTM",
-    "lots": 1,
-    "spots": {"NIFTY": 25728.55, "SENSEX": 83654.40},
-    "pos": [],
-    "hist": [],
-}
-for k, v in defaults.items():
-    if k not in st.session_state:
-        st.session_state[k] = v
+for k, v in {"fy_token": None, "fy_client_id": APP_ID, "mode": "PAPER", "idx": "NIFTY", "tab": "4-OTM", "lots": 1, "spots": {"NIFTY": 25728.55, "SENSEX": 83654.40}, "pos": [], "hist": []}.items():
+    st.session_state.setdefault(k, v)
 
 if not st.session_state.fy_token:
     with st.expander("🔌 Connect FYERS API", expanded=True):
         if APP_ID and SECRET_ID:
-            session = fyersModel.SessionModel(
-                client_id=APP_ID,
-                secret_key=SECRET_ID,
-                redirect_uri=REDIRECT_URI,
-                response_type="code",
-                grant_type="authorization_code",
-            )
+            session = fyersModel.SessionModel(client_id=APP_ID, secret_key=SECRET_ID, redirect_uri=REDIRECT_URI, response_type="code", grant_type="authorization_code")
             st.markdown(f"👉 **[1. Login with FYERS]({session.generate_authcode()})**")
             r_url = st.text_input("2. Login नंतर Google च्या Address Bar मधील पूर्ण URL येथे पेस्ट कर").strip()
             if st.button("✅ Connect FYERS", type="primary", use_container_width=True):
@@ -148,41 +61,28 @@ else:
         st.session_state.fy_token = None
         st.rerun()
 
-broker = BrokerConnector(
-    mode=st.session_state.mode,
-    client_id=st.session_state.fy_client_id,
-    access_token=st.session_state.fy_token,
-)
-
+broker = BrokerConnector(mode=st.session_state.mode, client_id=st.session_state.fy_client_id, access_token=st.session_state.fy_token)
 idx = st.session_state.idx
 expiry = broker.get_current_expiry(idx)
 
 h1, h2 = st.columns([2.1, 1.3])
 h1.markdown(f"### {st.session_state.tab}")
 h1.caption(f"Current Expiry: **{expiry}**")
-st.session_state.mode = h2.selectbox(
-    "Mode",
-    ["PAPER", "REAL"],
-    index=0 if st.session_state.mode == "PAPER" else 1,
-    label_visibility="collapsed",
-)
+st.session_state.mode = h2.selectbox("Mode", ["PAPER", "REAL"], index=0 if st.session_state.mode == "PAPER" else 1, label_visibility="collapsed")
 
 @st.fragment(run_every="2s")
 def live_trading_panel():
     if broker.is_connected():
         st.session_state.spots = broker.get_next_spot_prices(st.session_state.spots)
     spot = st.session_state.spots[idx]
-    nifty_spot = st.session_state.spots["NIFTY"]
-    sensex_spot = st.session_state.spots["SENSEX"]
+    ns, ss = st.session_state.spots["NIFTY"], st.session_state.spots["SENSEX"]
 
     with st.container(border=True):
         i1, i2 = st.columns(2)
-        n_lbl = f"🟢 NIFTY {nifty_spot:,.2f}" if idx == "NIFTY" else f"NIFTY {nifty_spot:,.2f}"
-        s_lbl = f"🟢 SENSEX {sensex_spot:,.2f}" if idx == "SENSEX" else f"SENSEX {sensex_spot:,.2f}"
-        if i1.button(n_lbl, use_container_width=True, type="primary" if idx == "NIFTY" else "secondary"):
+        if i1.button(f"🟢 NIFTY {ns:,.2f}" if idx == "NIFTY" else f"NIFTY {ns:,.2f}", use_container_width=True, type="primary" if idx == "NIFTY" else "secondary"):
             st.session_state.idx = "NIFTY"
             st.rerun()
-        if i2.button(s_lbl, use_container_width=True, type="primary" if idx == "SENSEX" else "secondary"):
+        if i2.button(f"🟢 SENSEX {ss:,.2f}" if idx == "SENSEX" else f"SENSEX {ss:,.2f}", use_container_width=True, type="primary" if idx == "SENSEX" else "secondary"):
             st.session_state.idx = "SENSEX"
             st.rerun()
 
@@ -231,10 +131,9 @@ def live_trading_panel():
         with st.container(border=True):
             l1, l2, l3, l4, l5 = st.columns([2.2, 0.65, 0.5, 0.65, 1.3])
             l1.markdown(f"🔒 **Lots ({idx}):**")
-            if l2.button("−", key="dec_lot", use_container_width=True):
-                if st.session_state.lots > 1:
-                    st.session_state.lots -= 1
-                    st.rerun(scope="fragment")
+            if l2.button("−", key="dec_lot", use_container_width=True) and st.session_state.lots > 1:
+                st.session_state.lots -= 1
+                st.rerun(scope="fragment")
             l3.markdown(f"**{st.session_state.lots}**")
             if l4.button("+", key="inc_lot", use_container_width=True):
                 st.session_state.lots += 1
@@ -251,4 +150,19 @@ def live_trading_panel():
                     s_col.markdown(f"**{strike} CE**  \n₹{ltp:.2f}")
                     if b_col.button("BUY", key=f"ce_{strike}", type="primary", use_container_width=True):
                         res = broker.place_market_order(idx, expiry, strike, "CE", st.session_state.lots, lot_size, ltp)
+                        if res["status"] == "SUCCESS":
+                            st.session_state.pos.append({**res, "index": idx, "spot_entry": spot, "ltp": ltp, "sl": None, "tgt": None, "tsl": False})
+                            st.rerun(scope="fragment")
+                        else:
+                            st.error(res.get("message", "Order Failed"))
+
+        with col_pe:
+            st.markdown("🟥 **PUT (PE)**")
+            for strike in pe_strikes:
+                ltp = ltp_map[(strike, "PE")]
+                with st.container(border=True):
+                    s_col, b_col = st.columns([1.35, 1])
+                    s_col.markdown(f"**{strike} PE**  \n₹{ltp:.2f}")
+                    if b_col.button("BUY", key=f"pe_{strike}", type="secondary", use_container_width=True):
+                        res = broker.place_market_order(idx, expiry, strike, "PE", st.session_state.lots, lot_size, ltp)
                         if res["status"] == "SUCCESS":
