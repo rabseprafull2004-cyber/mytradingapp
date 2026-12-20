@@ -6,9 +6,20 @@ from streamlit_autorefresh import st_autorefresh
 from views import render_charts_and_orders
 
 st.set_page_config(
-    page_title="OTM Scalper Pro",
+    page_title="4-OTM Scalper Pro",
     layout="centered",
     initial_sidebar_state="collapsed",
+)
+
+# Dark Theme & Compact Mobile Styling
+st.markdown(
+    """
+<style>
+    .block-container { padding-top: 1rem; padding-bottom: 1rem; max-width: 480px; }
+    div[data-testid="stVerticalBlock"] > div { gap: 0.45rem; }
+</style>
+""",
+    unsafe_allow_html=True,
 )
 
 APP_ID = st.secrets.get("FYERS_APP_ID", "").strip()
@@ -20,8 +31,9 @@ defaults = {
     "fy_client_id": APP_ID,
     "mode": "PAPER",
     "idx": "NIFTY",
-    "tab": "CHARTS",
-    "spots": {"NIFTY": 24500.0, "SENSEX": 80500.0},
+    "tab": "4-OTM",
+    "lots": 1,
+    "spots": {"NIFTY": 25728.55, "SENSEX": 83654.40},
     "pos": [],
     "hist": [],
 }
@@ -31,6 +43,7 @@ for k, v in defaults.items():
 
 st_autorefresh(interval=2000, key="live_tick")
 
+# --- WORKING OFFICIAL FYERS LOGIN (AUTO-SECRETS) ---
 if not st.session_state.fy_token:
   with st.expander("🔌 Connect FYERS API", expanded=True):
     if APP_ID and SECRET_ID:
@@ -41,14 +54,12 @@ if not st.session_state.fy_token:
           response_type="code",
           grant_type="authorization_code",
       )
-      auth_url = session.generate_authcode()
-      st.markdown(f"👉 **[1. Login with FYERS]({auth_url})**")
-      redirect_resp = st.text_input(
+      st.markdown(f"👉 **[1. Login with FYERS]({session.generate_authcode()})**")
+      r_url = st.text_input(
           "2. Login नंतर Google च्या Address Bar मधील पूर्ण URL येथे पेस्ट कर"
       ).strip()
-
       if st.button("✅ Connect FYERS", type="primary", use_container_width=True):
-        codes = parse_qs(urlparse(redirect_resp).query).get("auth_code", [])
+        codes = parse_qs(urlparse(r_url).query).get("auth_code", [])
         if codes:
           try:
             session.set_token(codes[0])
@@ -56,19 +67,18 @@ if not st.session_state.fy_token:
             if resp.get("access_token"):
               st.session_state.fy_token = resp["access_token"]
               st.session_state.fy_client_id = APP_ID
-              st.success("FYERS Connected!")
               st.rerun()
             else:
               st.error(f"FYERS Error: {resp}")
           except Exception as e:
             st.error(f"Login Error: {e}")
         else:
-          st.error("URL मध्ये auth_code सापडला नाही. पूर्ण URL पेस्ट कर.")
+          st.error("URL मध्ये auth_code सापडला नाही.")
     else:
       st.error("Secrets मध्ये FYERS_APP_ID आणि FYERS_SECRET_ID तपासा.")
 else:
   c1, c2 = st.columns([3, 1])
-  c1.success("🟢 FYERS Live Connected")
+  c1.caption("🟢 **FYERS Live Connected**")
   if c2.button("Logout", use_container_width=True):
     st.session_state.fy_token = None
     st.rerun()
@@ -80,6 +90,7 @@ broker = BrokerConnector(
 )
 st.session_state.spots = broker.get_next_spot_prices(st.session_state.spots)
 
+# Update Active Positions & Auto SL/Target
 for p in list(st.session_state.pos):
   p["ltp"] = broker.get_option_ltp(
       p["index"], st.session_state.spots[p["index"]], p["strike"], p["opt_type"]
@@ -118,105 +129,161 @@ for p in list(st.session_state.pos):
     )
     st.session_state.pos.remove(p)
 
-m1, m2, m3 = st.columns([1.2, 1.2, 1])
-st.session_state.idx = m1.selectbox(
-    "Index",
-    ["NIFTY", "SENSEX"],
-    index=0 if st.session_state.idx == "NIFTY" else 1,
-    label_visibility="collapsed",
-)
-st.session_state.mode = m2.selectbox(
+idx = st.session_state.idx
+expiry = broker.get_current_expiry(idx)
+
+# --- TOP HEADER (Title, Expiry & Mode) ---
+h1, h2 = st.columns([2, 1.3])
+h1.markdown(f"### {idx if st.session_state.tab == '4-OTM' else st.session_state.tab}")
+h1.caption(f"Current Expiry: **{expiry}**")
+st.session_state.mode = h2.selectbox(
     "Mode",
     ["PAPER", "REAL"],
     index=0 if st.session_state.mode == "PAPER" else 1,
     label_visibility="collapsed",
 )
-real_lock = m3.toggle(
-    "🔓 Unlock", value=True if st.session_state.mode == "PAPER" else False
-)
 
-idx = st.session_state.idx
+# --- INDEX SWITCHER PILLS (NIFTY / SENSEX) ---
+i1, i2 = st.columns(2)
+if i1.button(
+    f"🟢 NIFTY {st.session_state.spots['NIFTY']:,.2f}",
+    use_container_width=True,
+    type="primary" if idx == "NIFTY" else "secondary",
+):
+  st.session_state.idx = "NIFTY"
+  st.rerun()
+if i2.button(
+    f"SENSEX {st.session_state.spots['SENSEX']:,.2f}",
+    use_container_width=True,
+    type="primary" if idx == "SENSEX" else "secondary",
+):
+  st.session_state.idx = "SENSEX"
+  st.rerun()
+
 spot = st.session_state.spots[idx]
-expiry = broker.get_current_expiry(idx)
 step_strike = 50 if idx == "NIFTY" else 100
-lot_qty = 65 if idx == "NIFTY" else 20
+lot_size = 65 if idx == "NIFTY" else 20
 
-st.markdown(f"### {idx}: **{spot:,.2f}** `Exp: {expiry}`")
+# --- SCREEN 1: 4-OTM SCALPER GRID ---
+if st.session_state.tab == "4-OTM":
+  with st.container(border=True):
+    l1, l2, l3, l4, l5 = st.columns([2.2, 0.7, 0.7, 0.7, 1.5])
+    l1.markdown(f"🔒 **Lots ({idx}):**")
+    if l2.button("➖", key="dec_lot", use_container_width=True):
+      if st.session_state.lots > 1:
+        st.session_state.lots -= 1
+        st.rerun()
+    l3.markdown(f"**{st.session_state.lots}**")
+    if l4.button("➕", key="inc_lot", use_container_width=True):
+      st.session_state.lots += 1
+      st.rerun()
+    l5.markdown(f"`Qty: {st.session_state.lots * lot_size}`")
 
-s1, s2 = st.columns(2)
-otm_steps = s1.number_input("OTM Steps", min_value=0, max_value=10, value=1)
-lots = s2.number_input("Lots", min_value=1, max_value=50, value=1)
+  atm = round(spot / step_strike) * step_strike
+  col_ce, col_pe = st.columns(2)
 
-atm = round(spot / step_strike) * step_strike
-ce_strike = int(atm + (otm_steps * step_strike))
-pe_strike = int(atm - (otm_steps * step_strike))
+  with col_ce:
+    st.markdown("🟢 **CALL (CE)**")
+    for step in range(1, 5):
+      strike = int(atm + step * step_strike)
+      ltp = broker.get_option_ltp(idx, spot, strike, "CE")
+      with st.container(border=True):
+        s_col, b_col = st.columns([1.4, 1])
+        s_col.markdown(f"**{strike} CE**  \n₹{ltp:.2f}")
+        if b_col.button("BUY", key=f"ce_{strike}", type="primary", use_container_width=True):
+          res = broker.place_market_order(
+              idx, expiry, strike, "CE", st.session_state.lots, lot_size, ltp
+          )
+          if res["status"] == "SUCCESS":
+            st.session_state.pos.append({
+                **res,
+                "index": idx,
+                "spot_entry": spot,
+                "ltp": ltp,
+                "sl": None,
+                "tgt": None,
+                "tsl": False,
+            })
+            st.rerun()
+          else:
+            st.error(res.get("message", "Order Failed"))
 
-ce_ltp = broker.get_option_ltp(idx, spot, ce_strike, "CE")
-pe_ltp = broker.get_option_ltp(idx, spot, pe_strike, "PE")
+  with col_pe:
+    st.markdown("🔴 **PUT (PE)**")
+    for step in range(1, 5):
+      strike = int(atm - step * step_strike)
+      ltp = broker.get_option_ltp(idx, spot, strike, "PE")
+      with st.container(border=True):
+        s_col, b_col = st.columns([1.4, 1])
+        s_col.markdown(f"**{strike} PE**  \n₹{ltp:.2f}")
+        if b_col.button("BUY", key=f"pe_{strike}", use_container_width=True):
+          res = broker.place_market_order(
+              idx, expiry, strike, "PE", st.session_state.lots, lot_size, ltp
+          )
+          if res["status"] == "SUCCESS":
+            st.session_state.pos.append({
+                **res,
+                "index": idx,
+                "spot_entry": spot,
+                "ltp": ltp,
+                "sl": None,
+                "tgt": None,
+                "tsl": False,
+            })
+            st.rerun()
+          else:
+            st.error(res.get("message", "Order Failed"))
 
-b_ce, b_pe = st.columns(2)
-can_trade = (st.session_state.mode == "PAPER") or (
-    st.session_state.mode == "REAL" and real_lock and st.session_state.fy_token
-)
+  # Bottom Active Position Quick Bar (फोटोतील सर्वात खालचा बार)
+  if st.session_state.pos:
+    lp = st.session_state.pos[-1]
+    pnl = round((lp["ltp"] - lp["entry_price"]) * lp["qty"], 2)
+    pnl_txt = f":green[**+₹{pnl:,.2f}**]" if pnl >= 0 else f":red[**-₹{abs(pnl):,.2f}**]"
+    with st.container(border=True):
+      p1, p2, p3 = st.columns([2, 1, 1.2])
+      p1.markdown(f"**{lp['symbol']}**  \n{pnl_txt}")
+      if p2.button("EXIT", key="q_exit", use_container_width=True):
+        broker.exit_market_order(
+            lp["order_id"], lp["symbol"], lp["qty"], lp["ltp"], fyers_sym=lp.get("fyers_sym", "")
+        )
+        st.session_state.hist.append({**lp, "exit_price": lp["ltp"], "pnl": pnl, "status": "EXITED"})
+        st.session_state.pos.remove(lp)
+        st.rerun()
+      if p3.button("EXIT ALL", key="q_exit_all", type="primary", use_container_width=True):
+        for x in list(st.session_state.pos):
+          xp = round((x["ltp"] - x["entry_price"]) * x["qty"], 2)
+          broker.exit_market_order(
+              x["order_id"], x["symbol"], x["qty"], x["ltp"], fyers_sym=x.get("fyers_sym", "")
+          )
+          st.session_state.hist.append({**x, "exit_price": x["ltp"], "pnl": xp, "status": "EXIT ALL"})
+        st.session_state.pos.clear()
+        st.rerun()
 
-if b_ce.button(
-    f"🟢 BUY {ce_strike} CE @ ₹{ce_ltp}",
+# --- SCREEN 2 & 3: CHARTS AND ORDERS ---
+else:
+  render_charts_and_orders(broker, idx, st.session_state.spots)
+
+# --- BOTTOM NAVIGATION BAR (4-OTM | Charts | Orders) ---
+st.divider()
+n1, n2, n3 = st.columns(3)
+if n1.button(
+    "📊 4-OTM",
     use_container_width=True,
-    disabled=not can_trade,
+    type="primary" if st.session_state.tab == "4-OTM" else "secondary",
 ):
-  res = broker.place_market_order(
-      idx, expiry, ce_strike, "CE", lots, lot_qty, ce_ltp
-  )
-  if res["status"] == "SUCCESS":
-    st.session_state.pos.append({
-        **res,
-        "index": idx,
-        "spot_entry": spot,
-        "ltp": ce_ltp,
-        "sl": None,
-        "tgt": None,
-        "tsl": False,
-    })
-    st.rerun()
-  else:
-    st.error(res.get("message", "Order Failed"))
-
-if b_pe.button(
-    f"🔴 BUY {pe_strike} PE @ ₹{pe_ltp}",
-    use_container_width=True,
-    disabled=not can_trade,
-):
-  res = broker.place_market_order(
-      idx, expiry, pe_strike, "PE", lots, lot_qty, pe_ltp
-  )
-  if res["status"] == "SUCCESS":
-    st.session_state.pos.append({
-        **res,
-        "index": idx,
-        "spot_entry": spot,
-        "ltp": pe_ltp,
-        "sl": None,
-        "tgt": None,
-        "tsl": False,
-    })
-    st.rerun()
-  else:
-    st.error(res.get("message", "Order Failed"))
-
-t1, t2 = st.columns(2)
-if t1.button(
-    "📈 CHARTS",
+  st.session_state.tab = "4-OTM"
+  st.rerun()
+if n2.button(
+    "📈 Charts",
     use_container_width=True,
     type="primary" if st.session_state.tab == "CHARTS" else "secondary",
 ):
   st.session_state.tab = "CHARTS"
   st.rerun()
-if t2.button(
-    f"📋 ORDERS ({len(st.session_state.pos)})",
+if n3.button(
+    f"📋 Orders ({len(st.session_state.pos)})",
     use_container_width=True,
     type="primary" if st.session_state.tab == "ORDERS" else "secondary",
 ):
   st.session_state.tab = "ORDERS"
   st.rerun()
-
-render_charts_and_orders(broker, idx, st.session_state.spots)
