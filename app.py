@@ -1,7 +1,7 @@
 from urllib.parse import parse_qs, urlparse
-from broker_api import BrokerConnector
-from fyers_apiv3 import fyersModel
 import streamlit as st
+from fyers_apiv3 import fyersModel
+from broker_api import BrokerConnector
 from views import render_charts_and_orders
 
 st.set_page_config(
@@ -10,22 +10,99 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
+# इमेजप्रमाणे हुबेहूब डार्क मोड आणि मोबाईल लेआउट CSS
 st.markdown("""
 <style>
-    .block-container { padding-top: 0.7rem; padding-bottom: 1rem; max-width: 460px; }
-    div[data-testid="stVerticalBlock"] > div { gap: 0.35rem; }
-    [data-testid="stStatusWidget"] { visibility: hidden; height: 0%; position: fixed; }
+    .stApp {
+        background-color: #0b0e11 !important;
+        color: #e6edf3 !important;
+    }
+    .block-container {
+        padding-top: 0.7rem !important;
+        padding-bottom: 5.5rem !important;
+        max-width: 430px !important;
+        margin: auto;
+    }
+    header[data-testid="stHeader"], footer, #MainMenu {
+        visibility: hidden;
+        height: 0%;
+    }
+    [data-testid="stStatusWidget"] {
+        visibility: hidden;
+        height: 0%;
+        position: fixed;
+    }
+    div[data-testid="stVerticalBlock"] > div {
+        gap: 0.4rem;
+    }
+
+    /* डार्क कार्ड्स आणि बॉर्डर */
+    div[data-testid="stVerticalBlockBorderWrapper"] {
+        background-color: #161b22 !important;
+        border: 1px solid #262c36 !important;
+        border-radius: 12px !important;
+        padding: 0.5rem 0.65rem !important;
+    }
+
+    /* हिरवे बटण (NIFTY / CE BUY / Active Tab) */
     button[kind="primary"] {
         background-color: #00c087 !important;
-        border-color: #00c087 !important;
-        color: #000000 !important;
-        font-weight: 700 !important;
+        border: 1px solid #00c087 !important;
+        color: #041d15 !important;
+        font-weight: 800 !important;
+        border-radius: 8px !important;
+        min-height: 34px !important;
+        padding: 0.2rem 0.45rem !important;
+        font-size: 0.82rem !important;
     }
-    div[data-testid="stHorizontalBlock"] > div:nth-child(2) button[kind="secondary"] {
-        background-color: #e5484d !important;
-        border-color: #e5484d !important;
-        color: #ffffff !important;
+
+    /* डार्क बटण (Secondary) */
+    button[kind="secondary"] {
+        background-color: #1e242d !important;
+        border: 1px solid #30363d !important;
+        color: #c9d1d9 !important;
         font-weight: 700 !important;
+        border-radius: 8px !important;
+        min-height: 34px !important;
+        padding: 0.2rem 0.45rem !important;
+        font-size: 0.82rem !important;
+    }
+
+    /* लाल बटण (PE BUY आणि EXIT ALL) */
+    .pe-col button[kind="secondary"],
+    .red-btn button[kind="secondary"] {
+        background-color: #f6465d !important;
+        border: 1px solid #f6465d !important;
+        color: #ffffff !important;
+        font-weight: 800 !important;
+    }
+
+    /* PAPER / REAL ड्रॉपडाउन */
+    div[data-baseweb="select"] > div {
+        background-color: #1c2128 !important;
+        border: 1px solid #30363d !important;
+        border-radius: 8px !important;
+        color: #e6edf3 !important;
+        font-size: 0.78rem !important;
+        min-height: 32px !important;
+    }
+
+    /* तळाशी फिक्स असलेला नेव्हिगेशन बार */
+    .bottom-nav-wrap {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        background-color: #12161c;
+        border-top: 1px solid #262c36;
+        padding: 8px 12px 12px 12px;
+        z-index: 9999;
+        display: flex;
+        justify-content: center;
+    }
+    .bottom-nav-inner {
+        width: 100%;
+        max-width: 410px;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -49,6 +126,7 @@ for k, v in defaults.items():
     if k not in st.session_state:
         st.session_state[k] = v
 
+# FYERS API लॉगिन पॅनेल (मूळ लॉजिक)
 if not st.session_state.fy_token:
     with st.expander("🔌 Connect FYERS API", expanded=True):
         if APP_ID and SECRET_ID:
@@ -81,7 +159,7 @@ if not st.session_state.fy_token:
             st.error("Secrets मध्ये FYERS_APP_ID आणि FYERS_SECRET_ID तपासा.")
 else:
     c1, c2 = st.columns([3, 1])
-    c1.caption("🟢 **FYERS Live Connected**")
+    c1.markdown("<span style='color:#00c087; font-size:0.8rem;'>🟢 <b>FYERS Live Connected</b></span>", unsafe_allow_html=True)
     if c2.button("Logout", use_container_width=True):
         st.session_state.fy_token = None
         st.rerun()
@@ -95,28 +173,39 @@ broker = BrokerConnector(
 idx = st.session_state.idx
 expiry = broker.get_current_expiry(idx)
 
-h1, h2 = st.columns([2, 1.3])
-h1.markdown(f"### {st.session_state.tab}")
-h1.caption(f"Current Expiry: **{expiry}**")
-st.session_state.mode = h2.selectbox(
-    "Mode",
-    ["PAPER", "REAL"],
-    index=0 if st.session_state.mode == "PAPER" else 1,
-    label_visibility="collapsed",
-)
-
-i1, i2 = st.columns(2)
-if i1.button("🟢 NIFTY", use_container_width=True, type="primary" if idx == "NIFTY" else "secondary"):
-    st.session_state.idx = "NIFTY"
-    st.rerun()
-if i2.button("SENSEX", use_container_width=True, type="primary" if idx == "SENSEX" else "secondary"):
-    st.session_state.idx = "SENSEX"
-    st.rerun()
+# टॉप हेडर (टायटल, एक्सपायरी आणि PAPER/REAL ड्रॉपडाउन)
+h1, h2 = st.columns([2.1, 1.3])
+with h1:
+    st.markdown(f"<div style='font-size:1.35rem; font-weight:800; line-height:1.1;'>{st.session_state.tab}</div>", unsafe_allow_html=True)
+    st.markdown(f"<div style='font-size:0.78rem; color:#8b949e; margin-top:2px;'>Current Expiry: {expiry}</div>", unsafe_allow_html=True)
+with h2:
+    st.session_state.mode = st.selectbox(
+        "Mode",
+        ["PAPER", "REAL"],
+        index=0 if st.session_state.mode == "PAPER" else 1,
+        label_visibility="collapsed",
+    )
 
 @st.fragment(run_every="2s")
 def live_trading_panel():
+    # स्पॉट प्राईस अपडेट (मूळ लॉजिक)
     st.session_state.spots = broker.get_next_spot_prices(st.session_state.spots)
     spot = st.session_state.spots[idx]
+    nifty_spot = st.session_state.spots["NIFTY"]
+    sensex_spot = st.session_state.spots["SENSEX"]
+
+    # इंडेक्स टॉगल बार (NIFTY 25,728.55 | SENSEX 83,654.40)
+    with st.container(border=True):
+        i1, i2 = st.columns(2)
+        n_lbl = f"🟢 NIFTY {nifty_spot:,.2f}" if idx == "NIFTY" else f"NIFTY {nifty_spot:,.2f}"
+        s_lbl = f"🟢 SENSEX {sensex_spot:,.2f}" if idx == "SENSEX" else f"SENSEX {sensex_spot:,.2f}"
+        if i1.button(n_lbl, use_container_width=True, type="primary" if idx == "NIFTY" else "secondary"):
+            st.session_state.idx = "NIFTY"
+            st.rerun()
+        if i2.button(s_lbl, use_container_width=True, type="primary" if idx == "SENSEX" else "secondary"):
+            st.session_state.idx = "SENSEX"
+            st.rerun()
+
     step_strike = 50 if idx == "NIFTY" else 100
     lot_size = 65 if idx == "NIFTY" else 20
     atm = round(spot / step_strike) * step_strike
@@ -130,6 +219,7 @@ def live_trading_panel():
 
     ltp_map = broker.get_bulk_option_ltps(idx, spot, needed_pairs)
 
+    # पोझिशन P&L, Trailing SL आणि Auto-Exit तपासणी (मूळ लॉजिक)
     for p in list(st.session_state.pos):
         if p["index"] == idx:
             p["ltp"] = ltp_map.get((p["strike"], p["opt_type"]), p["ltp"])
@@ -155,63 +245,16 @@ def live_trading_panel():
             st.session_state.hist.append({**p, "exit_price": p["ltp"], "pnl": xp, "status": hr})
             st.session_state.pos.remove(p)
 
-    st.markdown(f"#### {idx}: **{spot:,.2f}**")
-
+    # TAB 1: 4-OTM
     if st.session_state.tab == "4-OTM":
         with st.container(border=True):
-            l1, l2, l3, l4, l5 = st.columns([1.8, 0.9, 0.6, 0.9, 1.4])
-            l1.markdown(f"🔒 **Lots ({idx}):**")
-            if l2.button("-", key="dec_lot", use_container_width=True):
+            l1, l2, l3, l4, l5 = st.columns([2.1, 0.7, 0.5, 0.7, 1.3])
+            l1.markdown(f"<div style='padding-top:6px; font-size:0.82rem; color:#c9d1d9;'>🔒 Lots ({idx}):</div>", unsafe_allow_html=True)
+            if l2.button("−", key="dec_lot", use_container_width=True):
                 if st.session_state.lots > 1:
                     st.session_state.lots -= 1
                     st.rerun(scope="fragment")
-            l3.markdown(f"<div style='text-align:center; padding-top:6px;'><b>{st.session_state.lots}</b></div>", unsafe_allow_html=True)
+            l3.markdown(f"<div style='text-align:center; padding-top:6px; font-weight:800;'>{st.session_state.lots}</div>", unsafe_allow_html=True)
             if l4.button("+", key="inc_lot", use_container_width=True):
                 st.session_state.lots += 1
                 st.rerun(scope="fragment")
-            l5.markdown(f"<div style='text-align:right; padding-top:6px;'><code>Qty: {st.session_state.lots * lot_size}</code></div>", unsafe_allow_html=True)
-
-        col_ce, col_pe = st.columns(2)
-        with col_ce:
-            st.markdown("🟢 **CALL (CE)**")
-            for strike in ce_strikes:
-                ltp = ltp_map[(strike, "CE")]
-                with st.container(border=True):
-                    s_col, b_col = st.columns([1.3, 1])
-                    s_col.markdown(f"**{strike} CE**  \n₹{ltp:.2f}")
-                    if b_col.button("BUY", key=f"ce_{strike}", type="primary", use_container_width=True):
-                        res = broker.place_market_order(idx, expiry, strike, "CE", st.session_state.lots, lot_size, ltp)
-                        if res["status"] == "SUCCESS":
-                            st.session_state.pos.append({**res, "index": idx, "spot_entry": spot, "ltp": ltp, "sl": None, "tgt": None, "tsl": False})
-                            st.rerun(scope="fragment")
-
-        with col_pe:
-            st.markdown("🔴 **PUT (PE)**")
-            for strike in pe_strikes:
-                ltp = ltp_map[(strike, "PE")]
-                with st.container(border=True):
-                    s_col, b_col = st.columns([1.3, 1])
-                    s_col.markdown(f"**{strike} PE**  \n₹{ltp:.2f}")
-                    if b_col.button("BUY", key=f"pe_{strike}", type="secondary", use_container_width=True):
-                        res = broker.place_market_order(idx, expiry, strike, "PE", st.session_state.lots, lot_size, ltp)
-                        if res["status"] == "SUCCESS":
-                            st.session_state.pos.append({**res, "index": idx, "spot_entry": spot, "ltp": ltp, "sl": None, "tgt": None, "tsl": False})
-                            st.rerun(scope="fragment")
-
-        if st.session_state.pos:
-            lp = st.session_state.pos[-1]
-            pnl = round((lp["ltp"] - lp["entry_price"]) * lp["qty"], 2)
-            pnl_txt = f":green[**+₹{pnl:,.2f}**]" if pnl >= 0 else f":red[**-₹{abs(pnl):,.2f}**]"
-            with st.container(border=True):
-                p1, p2, p3 = st.columns([2, 1, 1.2])
-                p1.markdown(f"**{lp['symbol']}**  \n{pnl_txt}")
-                if p2.button("EXIT", key="q_exit", use_container_width=True):
-                    broker.exit_market_order(lp["order_id"], lp["symbol"], lp["qty"], lp["ltp"], fyers_sym=lp.get("fyers_sym", ""))
-                    st.session_state.hist.append({**lp, "exit_price": lp["ltp"], "pnl": pnl, "status": "EXITED"})
-                    st.session_state.pos.remove(lp)
-                    st.rerun(scope="fragment")
-                if p3.button("EXIT ALL", key="q_exit_all", type="secondary", use_container_width=True):
-                    for x in list(st.session_state.pos):
-                        xp = round((x["ltp"] - x["entry_price"]) * x["qty"], 2)
-                        broker.exit_market_order(x["order_id"], x["symbol"], x["qty"], x["ltp"], fyers_sym=x.get("fyers_sym", ""))
-                        st.session_state.hist.append({**x, "exit_price": x["ltp"], "pnl": xp, "status": "EXIT ALL"})
