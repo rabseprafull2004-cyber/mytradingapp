@@ -81,6 +81,16 @@ def exit_pos(p, status="EXITED"):
     broker.exit_market_order(p["order_id"], p["symbol"], p["qty"], p["ltp"], fyers_sym=p.get("fyers_sym", ""))
     st.session_state.hist.append({**p, "exit_price": p["ltp"], "pnl": xp, "status": status})
 
+def render_strike_col(title, strikes, opt_type, ltp_map, spot, lot_size, btn_type):
+    st.markdown(title)
+    for strike in strikes:
+        ltp = ltp_map[(strike, opt_type)]
+        with st.container(border=True):
+            s_col, b_col = st.columns([1.35, 1])
+            s_col.markdown(f"**{strike} {opt_type}**  \n₹{ltp:.2f}")
+            if b_col.button("BUY", key=f"{opt_type}_{strike}", type=btn_type, use_container_width=True):
+                handle_buy(opt_type, strike, ltp, spot, lot_size)
+
 def render_active_pos_bar():
     if not st.session_state.pos:
         return
@@ -99,6 +109,25 @@ def render_active_pos_bar():
                 exit_pos(x, "EXIT ALL")
             st.session_state.pos.clear()
             st.rerun(scope="fragment")
+
+def render_4otm_view(spot, lot_size, ce_strikes, pe_strikes, ltp_map):
+    with st.container(border=True):
+        l1, l2, l3, l4, l5 = st.columns([2.2, 0.65, 0.5, 0.65, 1.3])
+        l1.markdown(f"🔒 **Lots ({idx}):**")
+        if l2.button("−", key="dec_lot", use_container_width=True) and st.session_state.lots > 1:
+            st.session_state.lots -= 1
+            st.rerun(scope="fragment")
+        l3.markdown(f"**{st.session_state.lots}**")
+        if l4.button("+", key="inc_lot", use_container_width=True):
+            st.session_state.lots += 1
+            st.rerun(scope="fragment")
+        l5.markdown(f"Qty: **{st.session_state.lots * lot_size}**")
+    col_ce, col_pe = st.columns(2)
+    with col_ce:
+        render_strike_col("🟩 **CALL (CE)**", ce_strikes, "CE", ltp_map, spot, lot_size, "primary")
+    with col_pe:
+        render_strike_col("🟥 **PUT (PE)**", pe_strikes, "PE", ltp_map, spot, lot_size, "secondary")
+    render_active_pos_bar()
 
 @st.fragment(run_every="2s")
 def live_trading_panel():
@@ -148,30 +177,3 @@ def live_trading_panel():
             if p["opt_type"] == "CE" and (cs - st_val) > p["sl"]:
                 p["sl"] = round(cs - st_val, 1)
             elif p["opt_type"] == "PE" and (cs + st_val) < p["sl"]:
-                p["sl"] = round(cs + st_val, 1)
-        hr = "SL HIT" if (p.get("sl") is not None and ((p["opt_type"] == "CE" and cs <= p["sl"]) or (p["opt_type"] == "PE" and cs >= p["sl"]))) else ("TARGET HIT" if (p.get("tgt") is not None and ((p["opt_type"] == "CE" and cs >= p["tgt"]) or (p["opt_type"] == "PE" and cs <= p["tgt"]))) else None)
-        if hr:
-            exit_pos(p, hr)
-            st.session_state.pos.remove(p)
-
-    if st.session_state.tab == "4-OTM":
-        with st.container(border=True):
-            l1, l2, l3, l4, l5 = st.columns([2.2, 0.65, 0.5, 0.65, 1.3])
-            l1.markdown(f"🔒 **Lots ({idx}):**")
-            if l2.button("−", key="dec_lot", use_container_width=True) and st.session_state.lots > 1:
-                st.session_state.lots -= 1
-                st.rerun(scope="fragment")
-            l3.markdown(f"**{st.session_state.lots}**")
-            if l4.button("+", key="inc_lot", use_container_width=True):
-                st.session_state.lots += 1
-                st.rerun(scope="fragment")
-            l5.markdown(f"Qty: **{st.session_state.lots * lot_size}**")
-
-        col_ce, col_pe = st.columns(2)
-        with col_ce:
-            st.markdown("🟩 **CALL (CE)**")
-            for strike in ce_strikes:
-                ltp = ltp_map[(strike, "CE")]
-                with st.container(border=True):
-                    s_col, b_col = st.columns([1.35, 1])
-                    s_col.markdown(f"**{strike} CE**  \n₹{ltp:.2f}")
