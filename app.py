@@ -81,10 +81,32 @@ def exit_pos(p, status="EXITED"):
     broker.exit_market_order(p["order_id"], p["symbol"], p["qty"], p["ltp"], fyers_sym=p.get("fyers_sym", ""))
     st.session_state.hist.append({**p, "exit_price": p["ltp"], "pnl": xp, "status": status})
 
+def render_active_pos_bar():
+    if not st.session_state.pos:
+        return
+    lp = st.session_state.pos[-1]
+    pnl = round((lp["ltp"] - lp["entry_price"]) * lp["qty"], 2)
+    pnl_txt = f":green[**● +₹{pnl:,.2f}**]" if pnl >= 0 else f":red[**● -₹{abs(pnl):,.2f}**]"
+    with st.container(border=True):
+        p1, p2, p3 = st.columns([2, 0.95, 1.25])
+        p1.markdown(f"**{lp['symbol']}**  \n{pnl_txt}")
+        if p2.button("EXIT", key="q_exit", use_container_width=True):
+            exit_pos(lp, "EXITED")
+            st.session_state.pos.remove(lp)
+            st.rerun(scope="fragment")
+        if p3.button("EXIT ALL", key="q_exit_all", type="secondary", use_container_width=True):
+            for x in list(st.session_state.pos):
+                exit_pos(x, "EXIT ALL")
+            st.session_state.pos.clear()
+            st.rerun(scope="fragment")
+
 @st.fragment(run_every="2s")
 def live_trading_panel():
     if broker.is_connected():
-        st.session_state.spots = broker.get_next_spot_prices(st.session_state.spots)
+        try:
+            st.session_state.spots = broker.get_next_spot_prices(st.session_state.spots)
+        except Exception as e:
+            st.warning(f"Spot Error: {e}")
     spot = st.session_state.spots[idx]
     ns, ss = st.session_state.spots["NIFTY"], st.session_state.spots["SENSEX"]
 
@@ -108,7 +130,14 @@ def live_trading_panel():
         if p["index"] == idx:
             needed_pairs.append((p["strike"], p["opt_type"]))
 
-    ltp_map = broker.get_bulk_option_ltps(idx, spot, needed_pairs) if broker.is_connected() else {(s, t): round(max(15.0, 120.0 - (i % 4) * 18.0), 2) for i, (s, t) in enumerate(needed_pairs)}
+    ltp_map = {}
+    if broker.is_connected():
+        try:
+            ltp_map = broker.get_bulk_option_ltps(idx, spot, needed_pairs)
+        except Exception:
+            ltp_map = {}
+    for i, (s, t) in enumerate(needed_pairs):
+        ltp_map.setdefault((s, t), round(max(15.0, 120.0 - (i % 4) * 18.0), 2))
 
     for p in list(st.session_state.pos):
         if p["index"] == idx:
@@ -146,22 +175,3 @@ def live_trading_panel():
                 with st.container(border=True):
                     s_col, b_col = st.columns([1.35, 1])
                     s_col.markdown(f"**{strike} CE**  \n₹{ltp:.2f}")
-                    if b_col.button("BUY", key=f"ce_{strike}", type="primary", use_container_width=True):
-                        handle_buy("CE", strike, ltp, spot, lot_size)
-
-        with col_pe:
-            st.markdown("🟥 **PUT (PE)**")
-            for strike in pe_strikes:
-                ltp = ltp_map[(strike, "PE")]
-                with st.container(border=True):
-                    s_col, b_col = st.columns([1.35, 1])
-                    s_col.markdown(f"**{strike} PE**  \n₹{ltp:.2f}")
-                    if b_col.button("BUY", key=f"pe_{strike}", type="secondary", use_container_width=True):
-                        handle_buy("PE", strike, ltp, spot, lot_size)
-
-        if st.session_state.pos:
-            lp = st.session_state.pos[-1]
-            pnl = round((lp["ltp"] - lp["entry_price"]) * lp["qty"], 2)
-            pnl_txt = f":green[**● +₹{pnl:,.2f}**]" if pnl >= 0 else f":red[**● -₹{abs(pnl):,.2f}**]"
-            with st.container(border=True):
-                p1, p2, p3 = st.columns([2, 0.95, 1.25])
