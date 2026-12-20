@@ -51,14 +51,22 @@ def login_with_pin(pin):
         "Content-Type": "application/json",
     }
 
+    # आधी साधा मोबाईल नंबर/ID तपासणे, नसल्यास base64 वापरणे
     r1 = requests.post(
         u1,
         headers=hdrs,
-        json={
-            "fy_id": base64.b64encode(USER_ID.encode()).decode(),
-            "app_id": "2",
-        },
+        json={"fy_id": USER_ID, "app_id": "2"},
     ).json()
+    if "request_key" not in r1:
+      r1 = requests.post(
+          u1,
+          headers=hdrs,
+          json={
+              "fy_id": base64.b64encode(USER_ID.encode()).decode(),
+              "app_id": "2",
+          },
+      ).json()
+
     if "request_key" not in r1:
       return None, f"User ID Error: {r1.get('message', r1)}"
 
