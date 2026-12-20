@@ -1,11 +1,10 @@
 import json
 import numpy as np
-import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
 BROKER_CHART_HTML = """
-<div style="position:relative; width:100%; height:330px; background:#0d1117; border-radius:10px; border:1px solid #21262d; overflow:hidden;">
+<div style="position:relative; width:100%; height:330px; background:#0d1117; border-radius:10px; border:1px solid #262c36; overflow:hidden;">
   <canvas id="brkChart" width="400" height="330" style="width:100%; height:330px; display:block; touch-action:none;"></canvas>
 </div>
 <script>
@@ -39,7 +38,6 @@ function drawBrokerTag(price, color, bgFill, leftText, rightText, dashed) {
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W - rightMargin, y); ctx.stroke();
     ctx.setLineDash([]);
 
-    // Left Pill Box (e.g., TARGET: 25,650 or ENTRY: 25,728.55 | NIFTY 25800 CE)
     ctx.font = 'bold 10px sans-serif';
     const lw = ctx.measureText(leftText).width + 12;
     ctx.fillStyle = bgFill;
@@ -50,7 +48,6 @@ function drawBrokerTag(price, color, bgFill, leftText, rightText, dashed) {
     ctx.fillStyle = '#ffffff';
     ctx.fillText(leftText, 12, y + 3.5);
 
-    // Right Drag/Exit Pill Box
     const rw = ctx.measureText(rightText).width + 10;
     const rx = W - rightMargin - rw - 4;
     ctx.fillStyle = '#161b22';
@@ -60,7 +57,6 @@ function drawBrokerTag(price, color, bgFill, leftText, rightText, dashed) {
     ctx.fillStyle = '#c9d1d9';
     ctx.fillText(rightText, rx + 5, y + 3);
 
-    // Right Price Axis Tag
     ctx.fillStyle = color;
     ctx.fillRect(W - rightMargin, y - 9, rightMargin, 18);
     ctx.fillStyle = '#ffffff';
@@ -71,7 +67,6 @@ function drawBrokerTag(price, color, bgFill, leftText, rightText, dashed) {
 
 function render() {
     ctx.clearRect(0, 0, W, H);
-    // Grid lines
     ctx.strokeStyle = '#161b22'; ctx.lineWidth = 1;
     for (let i = 1; i < 6; i++) {
         let gy = (H / 6) * i;
@@ -79,7 +74,7 @@ function render() {
         ctx.fillStyle = '#6e7681'; ctx.font = '9px sans-serif';
         ctx.fillText(yToP(gy).toFixed(0), W - rightMargin + 5, gy + 3);
     }
-    // Candles
+
     const cw = (W - rightMargin - 12) / candles.length;
     candles.forEach((c, i) => {
         const x = 6 + i * cw + cw / 2;
@@ -93,7 +88,6 @@ function render() {
         ctx.fillRect(x - cw * 0.34, top, cw * 0.68, Math.max(2, bot - top));
     });
 
-    // Spot line
     const sy = pToY(spot);
     ctx.save();
     ctx.strokeStyle = '#484f58'; ctx.setLineDash([4, 4]);
@@ -132,6 +126,7 @@ def render_charts_and_orders(broker, idx, spots):
         if "tf" not in st.session_state:
             st.session_state.tf = "1m"
 
+        tf_map = {"1m": "1", "3m": "3", "5m": "5", "15m": "15"}
         tf1, tf2, tf3, tf4, tf_info = st.columns([1, 1, 1, 1, 2.2])
         for col, label in zip([tf1, tf2, tf3, tf4], ["1m", "3m", "5m", "15m"]):
             if col.button(
@@ -144,26 +139,28 @@ def render_charts_and_orders(broker, idx, spots):
                 st.rerun()
         tf_info.caption(f"🕯️ **{idx} ({st.session_state.tf})**")
 
-        mult = {"1m": 1, "3m": 2, "5m": 3, "15m": 5}[st.session_state.tf]
-        np.random.seed(42 + mult)
-        n = 36
-        closes = np.linspace(
-            spots[idx] - (25 * mult), spots[idx], n
-        ) + np.cumsum(np.random.normal(0, 4 * mult, n))
-        closes[-1] = spots[idx]
-        opens = np.roll(closes, 1)
-        opens[0] = closes[0] - 3
-        highs = np.maximum(opens, closes) + np.abs(np.random.normal(2, 3 * mult, n))
-        lows = np.minimum(opens, closes) - np.abs(np.random.normal(2, 3 * mult, n))
-        candles = [
-            {
-                "o": round(float(o), 2),
-                "h": round(float(h), 2),
-                "l": round(float(l), 2),
-                "c": round(float(c), 2),
-            }
-            for o, h, l, c in zip(opens, highs, lows, closes)
-        ]
+        candles = []
+        if broker.is_connected():
+            try:
+                raw_c = broker.get_live_candles(idx, timeframe=tf_map[st.session_state.tf], limit=36)
+                candles = [{"o": c["open"], "h": c["high"], "l": c["low"], "c": c["close"]} for c in raw_c]
+            except Exception:
+                candles = []
+
+        if not candles:
+            mult = {"1m": 1, "3m": 2, "5m": 3, "15m": 5}[st.session_state.tf]
+            np.random.seed(42 + mult)
+            n = 36
+            closes = np.linspace(spots[idx] - (25 * mult), spots[idx], n) + np.cumsum(np.random.normal(0, 4 * mult, n))
+            closes[-1] = spots[idx]
+            opens = np.roll(closes, 1)
+            opens[0] = closes[0] - 3
+            highs = np.maximum(opens, closes) + np.abs(np.random.normal(2, 3 * mult, n))
+            lows = np.minimum(opens, closes) - np.abs(np.random.normal(2, 3 * mult, n))
+            candles = [
+                {"o": round(float(o), 2), "h": round(float(h), 2), "l": round(float(l), 2), "c": round(float(c), 2)}
+                for o, h, l, c in zip(opens, highs, lows, closes)
+            ]
 
         ipos = [p for p in st.session_state.pos if p["index"] == idx]
         ap = ipos[-1] if ipos else None
@@ -186,7 +183,7 @@ def render_charts_and_orders(broker, idx, spots):
 
         if ap:
             pnl = round((ap["ltp"] - ap["entry_price"]) * ap["qty"], 2)
-            pnl_str = f":green[**+₹{pnl:,.2f}**]" if pnl >= 0 else f":red[**-₹{abs(pnl):,.2f}**]"
+            pnl_str = f":green[**● +₹{pnl:,.2f}**]" if pnl >= 0 else f":red[**● -₹{abs(pnl):,.2f}**]"
             step = 20.0 if idx == "NIFTY" else 50.0
 
             c1, c2 = st.columns(2)
@@ -209,11 +206,10 @@ def render_charts_and_orders(broker, idx, spots):
                         ap["tgt"] = None
                         st.rerun()
 
-            # फोटोतील मधल्या स्क्रीनच्या तळाशी असलेले कार्ड
             with st.container(border=True):
                 r1_a, r1_b = st.columns([2, 1.2])
                 r1_a.markdown(f"**{ap['symbol']}**")
-                r1_b.markdown(f"<div style='text-align:right'>{pnl_str}</div>", unsafe_allow_html=True)
+                r1_b.markdown(pnl_str)
 
                 r2_a, r2_b = st.columns([2, 1])
                 ap["tsl"] = r2_a.toggle("Trailing SL", value=ap["tsl"], key="ctsl")
@@ -229,4 +225,3 @@ def render_charts_and_orders(broker, idx, spots):
         if st.session_state.pos:
             if st.button("🚨 EXIT ALL POSITIONS (Market)", type="secondary", use_container_width=True):
                 for x in list(st.session_state.pos):
-                    xp = round((x["ltp"] - x["entry_price"]) * x["qty"], 2)
