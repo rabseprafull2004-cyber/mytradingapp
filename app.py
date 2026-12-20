@@ -1,12 +1,8 @@
-import base64
-import hashlib
 from urllib.parse import parse_qs, urlparse
 from broker_api import BrokerConnector
-import pyotp
-import requests
+from fyers_apiv3 import fyersModel
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
-import streamlit.components.v1 as components
 from views import render_charts_and_orders
 
 st.set_page_config(
@@ -17,38 +13,7 @@ st.set_page_config(
 
 APP_ID = st.secrets.get("FYERS_APP_ID", "").strip()
 SECRET_ID = st.secrets.get("FYERS_SECRET_ID", "").strip()
-TOTP_KEY = st.secrets.get("FYERS_TOTP_KEY", "").strip().replace(" ", "")
 REDIRECT_URI = "https://google.com"
-
-JS_LOGIN = """
-<div id="st" style="color:#00b0ff;font-family:sans-serif;font-size:14px;">⏳ मोबाईलवरून FYERS कनेक्ट होत आहे...</div>
-<script>
-async function runLogin(){
-  const d=document.getElementById('st');
-  try{
-    const u1="https://"+"api-t2"+".fyers.in/vagator/v2/send_login_otp_v2";
-    const u2="https://"+"api-t2"+".fyers.in/vagator/v2/verify_otp";
-    const u3="https://"+"api-t2"+".fyers.in/vagator/v2/verify_pin_v2";
-    const u4="https://"+"api-t1"+".fyers.in/api/v3/token";
-    let r1=await fetch(u1,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fy_id:"__B64_UID__",app_id:"2"})}).then(r=>r.json());
-    if(!r1.request_key){d.innerHTML="❌ ID Error: "+JSON.stringify(r1);return;}
-    let r2=await fetch(u2,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({request_key:r1.request_key,otp:"__OTP__"})}).then(r=>r.json());
-    if(!r2.request_key){d.innerHTML="❌ TOTP Error: "+JSON.stringify(r2);return;}
-    let r3=await fetch(u3,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({request_key:r2.request_key,identity_type:"pin",identifier:"__B64_PIN__"})}).then(r=>r.json());
-    if(!r3.data||!r3.data.access_token){d.innerHTML="❌ PIN Error: "+JSON.stringify(r3);return;}
-    let r4=await fetch(u4,{method:'POST',headers:{'Content-Type':'application/json','authorization':'Bearer '+r3.data.access_token},body:JSON.stringify({fyers_id:"__RAW_UID__",app_id:"__APP_PRE__",redirect_uri:"__REDIR__",appType:"__APP_TYPE__",code_challenge:"",state:"sample",scope:"",nonce:"",response_type:"code",create_cookie:true})}).then(r=>r.json());
-    if(r4.Url){
-      const ac=new URL(r4.Url).searchParams.get("auth_code");
-      d.innerHTML="✅ यशस्वी! अ‍ॅप जोडले जात आहे...";
-      const pu=new URL(window.parent.location.href);
-      pu.searchParams.set("acode",ac);
-      window.parent.location.href=pu.toString();
-    }else{d.innerHTML="❌ Token Error: "+JSON.stringify(r4);}
-  }catch(e){d.innerHTML="❌ Network Error: "+e.message;}
-}
-runLogin();
-</script>
-"""
 
 defaults = {
     "fy_token": None,
@@ -64,59 +29,43 @@ for k, v in defaults.items():
   if k not in st.session_state:
     st.session_state[k] = v
 
-if not st.session_state.fy_token and "acode" in st.query_params:
-  acode = st.query_params["acode"]
-  try:
-    app_hash = hashlib.sha256(f"{APP_ID}:{SECRET_ID}".encode()).hexdigest()
-    u5 = "https://" + "api-t1" + ".fyers.in/api/v3/validate-authcode"
-    res5 = requests.post(
-        u5,
-        json={
-            "grant_type": "authorization_code",
-            "appIdHash": app_hash,
-            "code": acode,
-        },
-    ).json()
-    if res5.get("access_token"):
-      st.session_state.fy_token = res5["access_token"]
-      st.session_state.fy_client_id = APP_ID
-      st.query_params.clear()
-      st.rerun()
-    else:
-      st.error(f"Token Error: {res5}")
-      st.query_params.clear()
-  except Exception as e:
-    st.error(f"Auth Error: {e}")
-    st.query_params.clear()
-
 st_autorefresh(interval=2000, key="live_tick")
 
 if not st.session_state.fy_token:
-  with st.expander("🔌 Connect FYERS (Mobile / ID & PIN Login)", expanded=True):
-    uid_input = st.text_input(
-        "FYERS Mobile No. किंवा Client ID", value=""
-    ).strip()
-    pin_input = st.text_input(
-        "४-अंकी FYERS PIN", value="", type="password", max_chars=4
-    ).strip()
-    if st.button("✅ Login FYERS", type="primary", use_container_width=True):
-      if uid_input and len(pin_input) == 4 and pin_input.isdigit():
-        current_otp = pyotp.TOTP(TOTP_KEY).now()
-        app_prefix, app_type = APP_ID.split("-")
-        b64_uid = base64.b64encode(uid_input.encode()).decode()
-        b64_pin = base64.b64encode(pin_input.encode()).decode()
-        html_code = (
-            JS_LOGIN.replace("__B64_UID__", b64_uid)
-            .replace("__OTP__", str(current_otp))
-            .replace("__B64_PIN__", b64_pin)
-            .replace("__RAW_UID__", uid_input)
-            .replace("__APP_PRE__", app_prefix)
-            .replace("__REDIR__", REDIRECT_URI)
-            .replace("__APP_TYPE__", app_type)
-        )
-        components.html(html_code, height=60)
-      else:
-        st.warning("कृपया मोबाईल नंबर/ID आणि ४-अंकी PIN टाका.")
+  with st.expander("🔌 Connect FYERS API", expanded=True):
+    if APP_ID and SECRET_ID:
+      session = fyersModel.SessionModel(
+          client_id=APP_ID,
+          secret_key=SECRET_ID,
+          redirect_uri=REDIRECT_URI,
+          response_type="code",
+          grant_type="authorization_code",
+      )
+      auth_url = session.generate_authcode()
+      st.markdown(f"👉 **[1. Login with FYERS]({auth_url})**")
+      redirect_resp = st.text_input(
+          "2. Login नंतर Google च्या Address Bar मधील पूर्ण URL येथे पेस्ट कर"
+      ).strip()
+
+      if st.button("✅ Connect FYERS", type="primary", use_container_width=True):
+        codes = parse_qs(urlparse(redirect_resp).query).get("auth_code", [])
+        if codes:
+          try:
+            session.set_token(codes[0])
+            resp = session.generate_token()
+            if resp.get("access_token"):
+              st.session_state.fy_token = resp["access_token"]
+              st.session_state.fy_client_id = APP_ID
+              st.success("FYERS Connected!")
+              st.rerun()
+            else:
+              st.error(f"FYERS Error: {resp}")
+          except Exception as e:
+            st.error(f"Login Error: {e}")
+        else:
+          st.error("URL मध्ये auth_code सापडला नाही. पूर्ण URL पेस्ट कर.")
+    else:
+      st.error("Secrets मध्ये FYERS_APP_ID आणि FYERS_SECRET_ID तपासा.")
 else:
   c1, c2 = st.columns([3, 1])
   c1.success("🟢 FYERS Live Connected")
