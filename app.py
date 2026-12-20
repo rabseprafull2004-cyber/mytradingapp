@@ -38,11 +38,11 @@ st_autorefresh(interval=2000, key="live_tick")
 
 def login_with_pin(pin):
   try:
-    u1 = "https://fyers.in"
-    u2 = "https://fyers.in"
-    u3 = "https://fyers.in"
-    u4 = "https://fyers.in"
-    u5 = "https://fyers.in"
+    u1 = "https://" + "api-t2" + ".fyers.in/vagator/v2/send_login_otp_v2"
+    u2 = "https://" + "api-t2" + ".fyers.in/vagator/v2/verify_otp"
+    u3 = "https://" + "api-t2" + ".fyers.in/vagator/v2/verify_pin_v2"
+    u4 = "https://" + "api-t1" + ".fyers.in/api/v3/token"
+    u5 = "https://" + "api-t1" + ".fyers.in/api/v3/validate-authcode"
 
     hdrs = {
         "User-Agent": (
