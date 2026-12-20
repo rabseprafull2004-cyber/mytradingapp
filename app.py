@@ -37,7 +37,7 @@ button[kind="primary"] {
 button[kind="secondary"] {
   background-color: #1c2128 !important;
   border: 1px solid #30363d !important;
-  color: #c9d1d9 !important;
+  color: #ffffff !important;
   font-weight: 700 !important;
   border-radius: 6px !important;
   min-height: 28px !important;
@@ -55,7 +55,7 @@ div[data-testid="stVerticalBlockBorderWrapper"] button[kind="secondary"] {
 div[data-baseweb="select"] > div {
   background-color: #1c2128 !important;
   border: 1px solid #30363d !important;
-  color: #e6edf3 !important;
+  color: #f0f6fc !important;
   font-size: 0.66rem !important;
   min-height: 25px !important;
 }
@@ -116,6 +116,8 @@ if not st.session_state.fy_token:
                         st.error(f"Token error: {resp}")
                 else:
                     st.error("auth_code सापडला नाही.")
+        else:
+            st.warning("FYERS_APP_ID / FYERS_SECRET_ID secrets मध्ये सेट कर.")
 else:
     c1, c2 = st.columns([3, 1])
     c1.caption("🟢 **FYERS Live Connected**")
@@ -133,7 +135,7 @@ expiry = broker.get_current_expiry(idx)
 
 h1, h2 = st.columns([2.2, 1.2])
 h1.markdown(
-    f"<div style='font-size:1.22rem;font-weight:800;line-height:1.1;'>{st.session_state.tab}</div>"
+    f"<div style='font-size:1.22rem;font-weight:800;line-height:1.1;color:#f0f6fc;'>{st.session_state.tab}</div>"
     f"<div style='font-size:0.66rem;color:#8b949e;'>Current Expiry: {expiry}</div>",
     unsafe_allow_html=True
 )
@@ -230,15 +232,15 @@ def live_trading_panel():
     if st.session_state.tab == "4-OTM":
         with st.container(border=True):
             l1, l2, l3, l4, l5 = st.columns([2.2, 0.55, 0.45, 0.55, 1.15])
-            l1.markdown("<div style='font-size:0.75rem;font-weight:700;padding-top:4px;'>🔒 Lots (NIFTY):</div>", unsafe_allow_html=True)
+            l1.markdown("<div style='font-size:0.75rem;font-weight:700;padding-top:4px;color:#f0f6fc;'>🔒 Lots (NIFTY):</div>", unsafe_allow_html=True)
             if l2.button("−", key="dec_lot", use_container_width=True) and st.session_state.lots > 1:
                 st.session_state.lots -= 1
                 st.rerun(scope="fragment")
-            l3.markdown(f"<div style='text-align:center;font-weight:800;padding-top:4px;'>{st.session_state.lots}</div>", unsafe_allow_html=True)
+            l3.markdown(f"<div style='text-align:center;font-weight:800;padding-top:4px;color:#f0f6fc;'>{st.session_state.lots}</div>", unsafe_allow_html=True)
             if l4.button("+", key="inc_lot", use_container_width=True):
                 st.session_state.lots += 1
                 st.rerun(scope="fragment")
-            l5.markdown(f"<div style='font-size:0.72rem;padding-top:4px;'>Qty: <b>{st.session_state.lots * lot_size}</b></div>", unsafe_allow_html=True)
+            l5.markdown(f"<div style='font-size:0.72rem;padding-top:4px;color:#f0f6fc;'>Qty: <b>{st.session_state.lots * lot_size}</b></div>", unsafe_allow_html=True)
 
         col_ce, col_pe = st.columns(2)
         for col, title, strikes, otype, btype in [
@@ -246,13 +248,13 @@ def live_trading_panel():
             (col_pe, "🟥 <b>PUT (PE)</b>", pe_strikes, "PE", "secondary"),
         ]:
             with col:
-                st.markdown(f"<div style='font-size:0.74rem;margin-bottom:2px;'>{title}</div>", unsafe_allow_html=True)
+                st.markdown(f"<div style='font-size:0.74rem;margin-bottom:2px;color:#f0f6fc;'>{title}</div>", unsafe_allow_html=True)
                 for s in strikes:
                     ltp = ltp_map[(s, otype)]
                     with st.container(border=True):
                         sc, bc = st.columns([1.45, 0.85])
                         sc.markdown(
-                            f"<div style='font-size:0.78rem;font-weight:800;'>{s} {otype}</div>"
+                            f"<div style='font-size:0.78rem;font-weight:800;color:#f0f6fc;'>{s} {otype}</div>"
                             f"<div style='font-size:0.72rem;color:#c9d1d9;'>₹{ltp:.2f}</div>",
                             unsafe_allow_html=True
                         )
@@ -280,7 +282,7 @@ def live_trading_panel():
             ptxt = f":green[**● +₹{pnl:,.2f}**]" if pnl >= 0 else f":red[**● -₹{abs(pnl):,.2f}**]"
             with st.container(border=True):
                 p1, p2, p3 = st.columns([2.1, 0.8, 1.1])
-                p1.markdown(f"**{lp['symbol']}**  \n{ptxt}")
+                p1.markdown(f"<div style='color:#f0f6fc;'><b>{lp['symbol']}</b></div>{ptxt}", unsafe_allow_html=True)
                 if p2.button("EXIT", key="q_exit", use_container_width=True):
                     if close_trade(lp, "EXITED"):
                         st.session_state.pos.remove(lp)
