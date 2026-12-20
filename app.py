@@ -156,4 +156,5 @@ def live_trading_panel():
 
 live_trading_panel()
 nav1, nav2, nav3 = st.columns(3)
-for col, tab_key, tab_label in [(nav1, "4-OTM", "📊 4-OTM"), (nav2, "CHARTS", "📈 Charts"), (nav3, "ORDERS", "📋 Orders")]:
+tabs = [(nav1, "4-OTM", "📊 4-OTM"), (nav2, "CHARTS", "📈 Charts"), (nav3, "ORDERS", "📋 Orders")]
+for col, tab_key, tab_label in tabs:
